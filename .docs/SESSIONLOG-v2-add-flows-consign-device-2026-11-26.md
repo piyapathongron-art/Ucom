@@ -29,7 +29,25 @@ Branch `design/v2-add-flows`, cut from `origin/main` (`714bd5f`). Nothing commit
 - e2e not run.
 - `.env.local` was created for local dev and is gitignored.
 
+## Add product (board `StockAddProductV2`), after commit `aaf8550`
+
+- New `AddProductFields.tsx`, create-product only. `StockDrawer.tsx` now renders only edits itself, and its create-only branches were removed.
+- The form has two sections:
+  - **1 · สินค้า:** name (focused on open), a category and barcode/SKU pair (a scan anywhere fills the SKU), and a "no barcode is fine" hint.
+  - **2 · ราคาและจำนวน:** cost and price, then a per-unit margin with its %, then a quantity stepper (`QtyStepper` with a `label` prop) with +10 and +50.
+- The SIM carrier sits under a collapsed "ตั้งค่าเพิ่ม" for owners.
+- Below that: the received cost value, and "บันทึกแล้วเพิ่มสินค้าต่อ", off by default. It keeps the category and carrier and clears the rest.
+- `field`, `lbl` and `baht` are exported from `AddDeviceFields.tsx` for reuse.
+- `tsc` and `eslint` pass.
+- Browser check on the user's dev server as `admin` (no save clicked) passed 12 of 12:
+  - focus on open; the layout; margin and loss lines; stepper, +10 and +50; the received cost value; the collapsed SIM carrier; the checkbox off by default;
+  - submit enabled only with a name;
+  - a synthetic scanner burst fills the SKU and leaves the name unchanged;
+  - the edit drawer keeps the old layout, and add-device still focuses the IMEI;
+  - no new console errors.
+- Not tested: the save path, including "บันทึกแล้วเพิ่มสินค้าต่อ" (it would write to production), and the drawer as `staff`.
+
 ## Open
 
-- Add-product, the SF bill and repair intake v2 are not started.
+- The SF bill and repair intake v2 are not started.
 - Known bugs from the handoff, not fixed: `redesign-readonly.spec.ts:132` drawer width 380 vs 400; `Modal` may call `onClose` twice on Escape.

@@ -7,9 +7,10 @@ import type { useStockDevice } from "./useStockDevice";
 import type { useStockRowEdit } from "./useStockRowEdit";
 
 const RECENT_MODELS_KEY = "ucom.recentDeviceModels.v1";
-const field = "ucom-field h-12 w-full px-4 text-base";
-const lbl = "flex flex-col gap-1.5 text-sm font-semibold text-foreground";
-const baht = (value: number) => `฿${value.toLocaleString("th-TH")}`;
+// Shared with AddProductFields: ADR 0033 48px fields with 14px semibold labels.
+export const field = "ucom-field h-12 w-full px-4 text-base";
+export const lbl = "flex flex-col gap-1.5 text-sm font-semibold text-foreground";
+export const baht = (value: number) => `฿${value.toLocaleString("th-TH")}`;
 
 // shortcut: "recent models" are the ones added on this browser, not shop-wide — enough for one counter; move to a query if staff share models across devices.
 export function readRecentModels(): string[] {

@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { Drawer } from "@/app/_components/Drawer";
 import { AddDeviceFields, readRecentModels, rememberModel } from "./AddDeviceFields";
+import { AddProductFields } from "./AddProductFields";
 import { useStockDevice } from "./useStockDevice";
 import { QtyStepper } from "./QtyStepper";
 import { useStockRowEdit } from "./useStockRowEdit";
@@ -42,17 +43,25 @@ export function StockDrawer(props: DrawerProps) {
   const lookup = useStockDevice(isAddDevice ? f.code : "");
   const [recentModels, setRecentModels] = useState(() => (isAddDevice ? readRecentModels() : []));
   const [isKeepGoing, setIsKeepGoing] = useState(false); // off by default: e2e expects the drawer to close after a save
-  const imeiRef = useRef<HTMLInputElement>(null);
+  const firstFieldRef = useRef<HTMLInputElement>(null);
 
   async function submit() {
     if (!(await f.save())) return;
-    if (!isAddDevice) return onClose();
-    rememberModel(f.name);
+    if (row) return onClose();
+    if (isAddDevice) rememberModel(f.name);
     if (!isKeepGoing) return onClose();
-    // Next device: keep model, cost and price; only the IMEI changes.
-    setRecentModels(readRecentModels());
+    if (isAddDevice) {
+      // Next device: keep model, cost and price; only the IMEI changes.
+      setRecentModels(readRecentModels());
+    } else {
+      // Next product: keep the category and SIM carrier, start the rest blank.
+      f.setName("");
+      f.setPrice("0");
+      f.setQty("0");
+      f.setCostDraft("0");
+    }
     f.setCode("");
-    imeiRef.current?.focus();
+    firstFieldRef.current?.focus();
   }
 
   const title = row ? (isProduct ? "แก้ไขสินค้า" : "แก้ไขเครื่อง") : isProduct ? "เพิ่มสินค้าใหม่" : "เพิ่มเครื่อง (ซื้อขาด)";
@@ -76,16 +85,17 @@ export function StockDrawer(props: DrawerProps) {
         </button>
       </>}
     >
-      {isAddDevice ? (
-        <AddDeviceFields f={f} lookup={lookup} showCost={showCost} recentModels={recentModels} isKeepGoing={isKeepGoing} onKeepGoingChange={setIsKeepGoing} imeiRef={imeiRef} />
+      {!row ? (isProduct
+        ? <AddProductFields f={f} categories={categories} carriers={carriers} canEditCarrier={canEditCarrier} showCost={showCost} isKeepGoing={isKeepGoing} onKeepGoingChange={setIsKeepGoing} nameRef={firstFieldRef} />
+        : <AddDeviceFields f={f} lookup={lookup} showCost={showCost} recentModels={recentModels} isKeepGoing={isKeepGoing} onKeepGoingChange={setIsKeepGoing} imeiRef={firstFieldRef} />
       ) : <>
       <label className="block">
         <span className={label}>{isProduct ? "ชื่อสินค้า" : "รุ่นเครื่อง"}</span>
-        <input value={f.name} onChange={(e) => f.setName(e.target.value)} data-testid={row ? `stock-name-input-${id}` : isProduct ? "add-product-name" : "add-device-model"} className={input} />
+        <input value={f.name} onChange={(e) => f.setName(e.target.value)} data-testid={`stock-name-input-${id}`} className={input} />
       </label>
       <label className="block">
         <span className={label}>{isProduct ? "SKU" : "IMEI"}</span>
-        <input value={f.code} onChange={(e) => f.setCode(e.target.value)} data-testid={row ? undefined : isProduct ? "add-product-sku" : "add-device-imei"} className={input} />
+        <input value={f.code} onChange={(e) => f.setCode(e.target.value)} className={input} />
       </label>
       {isProduct ? (
         <label className="block">
@@ -95,7 +105,7 @@ export function StockDrawer(props: DrawerProps) {
             {categories.map((c) => <option key={c.id} value={c.id!}>{c.name}</option>)}
           </select>
         </label>
-      ) : row && (
+      ) : (
         <p className="text-sm text-ink-muted">ที่มา: {ACQUISITION_LABEL[row.acquisition ?? ""] ?? row.acquisition}</p>
       )}
       {isProduct && canEditCarrier && (
@@ -108,39 +118,33 @@ export function StockDrawer(props: DrawerProps) {
         </label>
       )}
       <label className="block">
-        <span className={label}>{isProduct ? "ราคาขาย" : row?.acquisition === "sf_credit" ? "ราคาขายหน้าร้าน" : "ราคาป้าย"}</span>
-        <input type="number" inputMode="decimal" value={f.price} onChange={(e) => f.setPrice(e.target.value)} data-testid={row ? undefined : isProduct ? "add-product-price" : "add-device-price"} className={input} />
+        <span className={label}>{isProduct ? "ราคาขาย" : row.acquisition === "sf_credit" ? "ราคาขายหน้าร้าน" : "ราคาป้าย"}</span>
+        <input type="number" inputMode="decimal" value={f.price} onChange={(e) => f.setPrice(e.target.value)} className={input} />
       </label>
       {isProduct && (
         <div>
           <span className={label}>คงเหลือ</span>
-          {row
-            ? <QtyStepper value={f.qty} onChange={f.setQty} testId={`stock-qty-${id}`} />
-            : <input type="number" value={f.qty} onChange={(e) => f.setQty(e.target.value)} data-testid="add-product-qty" className={input} />}
+          <QtyStepper value={f.qty} onChange={f.setQty} testId={`stock-qty-${id}`} />
         </div>
       )}
       {showCost && (
         <div>
           <span className={label}>ต้นทุน</span>
           <div className="flex items-center gap-2">
-            <input type="number" inputMode="decimal" value={f.costDraft} onChange={(e) => f.setCostDraft(e.target.value)} data-testid={row ? `stock-cost-${id}` : isProduct ? "add-product-cost" : "add-device-cost"} className={input} />
-            {row && (
-              <button type="button" onClick={f.saveCost} disabled={f.saving || f.costDraft === String(props.cost ?? "")} data-testid={`stock-save-cost-${id}`} className="ucom-secondary shrink-0 px-4 py-2.5 disabled:opacity-30">
-                บันทึกทุน
-              </button>
-            )}
+            <input type="number" inputMode="decimal" value={f.costDraft} onChange={(e) => f.setCostDraft(e.target.value)} data-testid={`stock-cost-${id}`} className={input} />
+            <button type="button" onClick={f.saveCost} disabled={f.saving || f.costDraft === String(props.cost ?? "")} data-testid={`stock-save-cost-${id}`} className="ucom-secondary shrink-0 px-4 py-2.5 disabled:opacity-30">
+              บันทึกทุน
+            </button>
           </div>
         </div>
       )}
       {isUnpaidSf && <p className="ucom-info">เครื่อง SF ยังไม่ได้จ่าย SF จึงยังไม่มีต้นทุน · ต้นทุนจะเท่ากับราคาป้าย SF เมื่อขายสด · แก้ราคาป้ายได้ที่บิล SF</p>}
-      {row && (
-        <label className="block">
-          <span className={label}>สถานะ</span>
-          <select value={f.status} onChange={(e) => f.setStatus(e.target.value)} disabled={statusLocked} className={`${input} disabled:text-ink-muted`}>
-            {statusOptions.map((s) => <option key={s} value={s}>{STATUS_LABEL[s] ?? s}</option>)}
-          </select>
-        </label>
-      )}
+      <label className="block">
+        <span className={label}>สถานะ</span>
+        <select value={f.status} onChange={(e) => f.setStatus(e.target.value)} disabled={statusLocked} className={`${input} disabled:text-ink-muted`}>
+          {statusOptions.map((s) => <option key={s} value={s}>{STATUS_LABEL[s] ?? s}</option>)}
+        </select>
+      </label>
       </>}
     </Drawer>
   );
