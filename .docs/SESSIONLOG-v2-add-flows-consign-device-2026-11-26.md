@@ -47,7 +47,24 @@ Branch `design/v2-add-flows`, cut from `origin/main` (`714bd5f`). Nothing commit
   - no new console errors.
 - Not tested: the save path, including "บันทึกแล้วเพิ่มสินค้าต่อ" (it would write to production), and the drawer as `staff`.
 
+## SF bill intake (board `SfIntakeV2` / `SfIntakeMobileV2`), after commit `f6ccd6e`
+
+- `SfIntakeDialog.tsx` (create and edit share it):
+  - the bill number is marked required, and the note has a "ไม่บังคับ" placeholder;
+  - a dashed scan banner;
+  - a column header and a row-number column on md+, and each device as a card on phones;
+  - a live "IMEI ซ้ำกับแถว N" on the later duplicate row, with a red border on that IMEI field and a tinted ×;
+  - the footer shows "N เครื่อง · model × n" and "ยอดที่ต้องจ่าย SF".
+- Submit stays enabled on a live duplicate on purpose: `redesign-readonly.spec.ts:185` clicks submit and expects "IMEI ซ้ำกับแถวอื่นในบิลนี้", which the submit-time check still shows on the first row.
+- New pure helpers in `sfDuplicates.ts`: `earlierDuplicates` and `modelSummary`, with asserts in `sfDuplicates.check.mts` (they pass).
+- The remove button's aria-label is now "ลบแถว N". No test uses it.
+- `tsc` and `eslint` pass.
+- Browser check on the user's dev server as admin passed 9 of 10. The one submit click was blocked client-side, and the network log showed no `/rpc/` calls.
+  - Step 7 found a stale submit-time IMEI message that stayed after the IMEI was fixed. This was older behaviour that the live hint made visible. It is fixed: editing a row's IMEI now clears that row's submit-time message. The fix was re-checked in a browser and passed: the stale message clears, an unedited row keeps its message, and the live hint comes back. No `/rpc/` calls were made.
+  - The mobile cards layout was confirmed at 375px.
+- Seen, not investigated: `/consignments?tab=sf` fired about 479 `_rsc` refetches during the session (`/sf-commissions` redirects there).
+
 ## Open
 
-- The SF bill and repair intake v2 are not started.
+- Repair intake v2 is not started.
 - Known bugs from the handoff, not fixed: `redesign-readonly.spec.ts:132` drawer width 380 vs 400; `Modal` may call `onClose` twice on Escape.
