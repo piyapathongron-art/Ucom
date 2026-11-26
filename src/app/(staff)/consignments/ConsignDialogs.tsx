@@ -7,6 +7,9 @@ import { useCashStatus } from "@/lib/cash/useCashStatus";
 import { FundSelect } from "@/lib/cash/FundSelect";
 import { parseMoney } from "@/lib/cash/money";
 import type { CashPaymentFund } from "@/lib/cash/types";
+import { useBarcodeScanner } from "../pos/useBarcodeScanner";
+import { useStockDevice } from "../stock/useStockDevice";
+import { ConsignOutDeviceCard } from "./ConsignOutDevice";
 
 // ADR 0033 form fields: 48px, labelled (e2e finds them by label text), 14px semibold labels.
 const field = "ucom-field h-12 w-full px-4 text-base";
@@ -24,8 +27,9 @@ function Total({ label, value }: { label: string; value: string }) {
 }
 
 // Both dialogs validate locally (message shown inside) and stay open when `onSubmit` resolves false.
-export function ConsignOpenDialog({ direction, onClose, onSubmit }: {
+export function ConsignOpenDialog({ direction, recentShops, onClose, onSubmit }: {
   direction: Direction;
+  recentShops: string[];
   onClose: () => void;
   onSubmit: (values: OpenValues) => Promise<boolean>;
 }) {
@@ -35,7 +39,16 @@ export function ConsignOpenDialog({ direction, onClose, onSubmit }: {
   const [listedPrice, setListedPrice] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [prefilledImei, setPrefilledImei] = useState("");
   const isOut = direction === "out";
+  const lookup = useStockDevice(isOut ? imei : "");
+  useBarcodeScanner((code) => { if (!saving) setImei(code); });
+
+  // Out: the shop's tag price is the usual listed price, so offer it once per IMEI (staff can change it).
+  if (lookup.device?.price != null && prefilledImei !== imei.trim()) {
+    setPrefilledImei(imei.trim());
+    if (!listedPrice) setListedPrice(String(lookup.device.price));
+  }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -64,12 +77,24 @@ export function ConsignOpenDialog({ direction, onClose, onSubmit }: {
       </>}
     >
       <form id="consign-open-form" onSubmit={(e) => void submit(e)} className="flex flex-col gap-4">
-        <p className="rounded-xl bg-accent px-4 py-3 text-sm text-accent-foreground">ยังไม่กำหนดส่วนแบ่งจนกว่าจะมีการขายจริง</p>
-        <label className={lbl}><span>IMEI</span><input className={`${field} tabular-nums`} inputMode="numeric" autoComplete="off" value={imei} onChange={(e) => setImei(e.target.value)} disabled={saving} /></label>
+        {!isOut && <p className="rounded-xl bg-accent px-4 py-3 text-sm text-accent-foreground">ยังไม่กำหนดส่วนแบ่งจนกว่าจะมีการขายจริง</p>}
+        <label className={lbl}><span>IMEI</span><input className={`${field} tabular-nums`} inputMode="numeric" autoComplete="off" placeholder={isOut ? "สแกนหรือพิมพ์ IMEI" : undefined} value={imei} onChange={(e) => setImei(e.target.value)} disabled={saving} /></label>
+        {isOut && <ConsignOutDeviceCard {...lookup} />}
         {!isOut && <label className={lbl}><span>รุ่นเครื่อง</span><input className={field} value={modelName} onChange={(e) => setModelName(e.target.value)} disabled={saving} /></label>}
-        <label className={lbl}><span>{isOut ? "ร้านที่รับฝาก" : "เจ้าของเครื่อง"}</span><input className={field} value={counterparty} onChange={(e) => setCounterparty(e.target.value)} disabled={saving} /></label>
-        <label className={lbl}><span>ราคาตั้ง (บาท)</span><input className={moneyField} type="number" min="0" step="0.01" inputMode="decimal" value={listedPrice} onChange={(e) => setListedPrice(e.target.value)} disabled={saving} /></label>
-        {isOut && <p className="text-sm text-muted-foreground">ฝากออกได้เฉพาะเครื่องซื้อขาดที่อยู่ในคลังและมีต้นทุน</p>}
+        <div className="flex flex-col gap-2">
+          <label className={lbl}><span>{isOut ? "ร้านที่รับฝาก" : "เจ้าของเครื่อง"}</span><input className={field} value={counterparty} onChange={(e) => setCounterparty(e.target.value)} disabled={saving} /></label>
+          {isOut && recentShops.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-sm text-muted-foreground">ร้านที่ฝากล่าสุด:</span>
+              {recentShops.map((shop) => (
+                <button key={shop} type="button" onClick={() => setCounterparty(shop)} disabled={saving} aria-pressed={counterparty === shop}
+                  className={`min-h-9 rounded-full px-3 text-sm font-semibold ${counterparty === shop ? "bg-accent text-primary" : "bg-muted text-foreground"}`}>{shop}</button>
+              ))}
+            </div>
+          )}
+        </div>
+        <label className={lbl}><span>{isOut ? "ราคาตั้ง (บาท) · ราคาที่ร้านคู่ค้าจะขาย" : "ราคาตั้ง (บาท)"}</span><input className={moneyField} type="number" min="0" step="0.01" inputMode="decimal" value={listedPrice} onChange={(e) => setListedPrice(e.target.value)} disabled={saving} /></label>
+        {isOut && <p className="text-sm text-muted-foreground">{lookup.device?.price != null ? "ใส่ราคาป้ายหน้าร้านให้ก่อนแล้ว · " : ""}ส่วนแบ่งค่อยกำหนดตอนคู่ค้าแจ้งขาย · ฝากออกได้เฉพาะเครื่องซื้อขาดที่อยู่ในคลังและมีต้นทุน</p>}
         {formError && <p role="alert" className={errorText}>{formError}</p>}
       </form>
     </Modal>

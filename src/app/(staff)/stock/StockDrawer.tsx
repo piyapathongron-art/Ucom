@@ -1,6 +1,9 @@
 "use client";
 
+import { useRef, useState } from "react";
 import { Drawer } from "@/app/_components/Drawer";
+import { AddDeviceFields, readRecentModels, rememberModel } from "./AddDeviceFields";
+import { useStockDevice } from "./useStockDevice";
 import { QtyStepper } from "./QtyStepper";
 import { useStockRowEdit } from "./useStockRowEdit";
 import { ACQUISITION_LABEL, STATUS_LABEL, type Carrier, type Category, type DeviceSave, type ProductSave, type StockKind, type StockRow } from "./types";
@@ -35,8 +38,21 @@ export function StockDrawer(props: DrawerProps) {
   const statusLocked = !isProduct && (isConsignedIn || (row != null && !DEVICE_STATUSES.includes(row.status ?? "")));
   const statusOptions = isProduct ? ["active", "inactive"] : DEVICE_STATUSES.includes(f.status) ? DEVICE_STATUSES : [f.status, ...DEVICE_STATUSES];
 
+  const isAddDevice = !row && !isProduct;
+  const lookup = useStockDevice(isAddDevice ? f.code : "");
+  const [recentModels, setRecentModels] = useState(() => (isAddDevice ? readRecentModels() : []));
+  const [isKeepGoing, setIsKeepGoing] = useState(false); // off by default: e2e expects the drawer to close after a save
+  const imeiRef = useRef<HTMLInputElement>(null);
+
   async function submit() {
-    if (await f.save()) onClose();
+    if (!(await f.save())) return;
+    if (!isAddDevice) return onClose();
+    rememberModel(f.name);
+    if (!isKeepGoing) return onClose();
+    // Next device: keep model, cost and price; only the IMEI changes.
+    setRecentModels(readRecentModels());
+    f.setCode("");
+    imeiRef.current?.focus();
   }
 
   const title = row ? (isProduct ? "แก้ไขสินค้า" : "แก้ไขเครื่อง") : isProduct ? "เพิ่มสินค้าใหม่" : "เพิ่มเครื่อง (ซื้อขาด)";
@@ -52,7 +68,7 @@ export function StockDrawer(props: DrawerProps) {
         <button
           type="button"
           onClick={submit}
-          disabled={!f.dirty || !f.canSubmit || f.saving}
+          disabled={!f.dirty || !f.canSubmit || f.saving || (isAddDevice && !!lookup.device)}
           data-testid={row ? `stock-save-${id}` : isProduct ? "add-product-submit" : "add-device-submit"}
           className="ucom-primary px-5 py-2.5 disabled:opacity-40"
         >
@@ -60,6 +76,9 @@ export function StockDrawer(props: DrawerProps) {
         </button>
       </>}
     >
+      {isAddDevice ? (
+        <AddDeviceFields f={f} lookup={lookup} showCost={showCost} recentModels={recentModels} isKeepGoing={isKeepGoing} onKeepGoingChange={setIsKeepGoing} imeiRef={imeiRef} />
+      ) : <>
       <label className="block">
         <span className={label}>{isProduct ? "ชื่อสินค้า" : "รุ่นเครื่อง"}</span>
         <input value={f.name} onChange={(e) => f.setName(e.target.value)} data-testid={row ? `stock-name-input-${id}` : isProduct ? "add-product-name" : "add-device-model"} className={input} />
@@ -122,7 +141,7 @@ export function StockDrawer(props: DrawerProps) {
           </select>
         </label>
       )}
-      {!row && !isProduct && <p className="ucom-info">เครื่องใหม่จะมีสถานะ “อยู่ในคลัง” เสมอ</p>}
+      </>}
     </Drawer>
   );
 }

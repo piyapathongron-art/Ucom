@@ -109,6 +109,8 @@ export function ConsignmentsTab({ direction, isOpenDialog, onOpenDialogClose }: 
   }, [direction, page, reloadKey]);
 
   const refresh = () => { setIsLoading(true); setReloadKey((value) => value + 1); };
+  // shortcut: recent shops come from the loaded page (newest first), not a separate query — fine while one page covers the usual partners.
+  const recentShops = [...new Set(rows.map((row) => row.counterparty_name?.trim()).filter((name): name is string => !!name))].slice(0, 4);
 
   async function openCase(values: OpenValues) {
     try {
@@ -221,7 +223,7 @@ export function ConsignmentsTab({ direction, isOpenDialog, onOpenDialogClose }: 
         </div>
       </div>}
       <p className="rounded-xl border border-dashed border-border-strong bg-card px-4 py-3 text-sm text-muted-foreground">{FLOW[direction]}</p>
-      {isOpenDialog && <ConsignOpenDialog direction={direction} onClose={onOpenDialogClose} onSubmit={openCase} />}
+      {isOpenDialog && <ConsignOpenDialog direction={direction} recentShops={recentShops} onClose={onOpenDialogClose} onSubmit={openCase} />}
       {selected && <ConsignActionDialog key={selected.row.id + selected.action} row={selected.row} action={selected.action} onClose={() => setSelected(null)} onSubmit={completeAction} />}
     </>
   );
