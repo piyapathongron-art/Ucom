@@ -126,7 +126,7 @@ export function SfIntakeDialog({ mode, onClose, onCreate, onEdit }: {
             {usable.length} เครื่อง{models && ` · ${models}`}
             {removedIds.length > 0 && <span data-testid="sf-removed-summary" className="text-danger"> · จะลบ {removedIds.length} เครื่องเมื่อบันทึก</span>}
           </span>
-          <span>ยอดที่ต้องจ่าย SF <b className="text-xl font-bold text-primary">฿{fmtMoney(credit)}</b></span>
+          <span>ยอดค้างจ่ายร้านตัวแทน <b className="text-xl font-bold text-primary">฿{fmtMoney(credit)}</b></span>
         </p>
         <button type="button" onClick={onClose} className="ucom-secondary min-h-12 px-5">ยกเลิก</button>
         <button type="button" onClick={() => void submit()} disabled={!canSubmit} data-testid={isEdit ? "sf-due-edit-submit" : "sf-intake-submit"} className="ucom-primary min-h-12 px-6 disabled:opacity-40">
