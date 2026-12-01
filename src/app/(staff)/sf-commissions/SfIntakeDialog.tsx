@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Modal } from "@/app/_components/Modal";
 import { createClient } from "@/lib/supabase/client";
 import { useBarcodeScanner } from "../pos/useBarcodeScanner";
-import { positivePrice, rowMessages, sfRowProblem } from "./sfDuplicates";
+import { earlierDuplicates, modelSummary, positivePrice, rowMessages, sfRowProblem } from "./sfDuplicates";
 import { fmtMoney, todayInBangkok } from "./utils";
 import type { SfDueRow, SfOrderDeviceRow, SfOrderPayload } from "./useSfDue";
 
@@ -57,7 +57,11 @@ export function SfIntakeDialog({ mode, onClose, onCreate, onEdit }: {
     setRows((prev) => prev.filter((x) => x.key !== row.key));
   }
 
-  const patch = (key: number, change: Partial<Row>) => setRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...change } : r)));
+  const patch = (key: number, change: Partial<Row>) => {
+    setRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...change } : r)));
+    // A submit-time IMEI message is about the old value; drop it once the IMEI is edited.
+    if (change.imei !== undefined) setMessages((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => Number(k) !== key)));
+  };
 
   // A scan fills a still-empty last row, otherwise appends one that copies model + list price from the row above.
   useBarcodeScanner((code) => setRows((prev) => {
@@ -72,6 +76,9 @@ export function SfIntakeDialog({ mode, onClose, onCreate, onEdit }: {
   const usable = rows.filter((r) => !r.locked && r.imei.trim() && r.model.trim());
   const credit = usable.reduce((sum, r) => sum + (positivePrice(r.list) ?? 0), 0);
   const canSubmit = orderNo.trim() !== "" && usable.length > 0 && Object.keys(problems).length === 0 && !saving;
+  // Shown as typed; submit stays enabled so the full check (incl. IMEIs already in stock) still runs on click.
+  const liveRepeats = earlierDuplicates(rows.map((r) => (r.locked ? "" : r.imei)));
+  const models = modelSummary(usable.map((r) => r.model));
 
   // Best-effort pre-check; the DB unique constraints on imei / order_no remain the real guard.
   async function existingImeis(imeis: string[]) {
@@ -114,9 +121,12 @@ export function SfIntakeDialog({ mode, onClose, onCreate, onEdit }: {
       title={isEdit ? "แก้ไขบิล SF" : "รับเครื่องเข้าจากบิล SF"}
       size="lg"
       footer={<>
-        <p data-testid="sf-intake-summary" className="mr-auto text-sm text-muted-foreground tabular-nums">
-          {usable.length} เครื่อง · ยอดเครดิต SF <b className="font-bold text-primary">฿{fmtMoney(credit)}</b>
-          {removedIds.length > 0 && <span data-testid="sf-removed-summary" className="text-danger"> · จะลบ {removedIds.length} เครื่องเมื่อบันทึก</span>}
+        <p data-testid="sf-intake-summary" className="mr-auto flex flex-col text-sm tabular-nums">
+          <span className="text-muted-foreground">
+            {usable.length} เครื่อง{models && ` · ${models}`}
+            {removedIds.length > 0 && <span data-testid="sf-removed-summary" className="text-danger"> · จะลบ {removedIds.length} เครื่องเมื่อบันทึก</span>}
+          </span>
+          <span>ยอดค้างจ่ายร้านตัวแทน <b className="text-xl font-bold text-primary">฿{fmtMoney(credit)}</b></span>
         </p>
         <button type="button" onClick={onClose} className="ucom-secondary min-h-12 px-5">ยกเลิก</button>
         <button type="button" onClick={() => void submit()} disabled={!canSubmit} data-testid={isEdit ? "sf-due-edit-submit" : "sf-intake-submit"} className="ucom-primary min-h-12 px-6 disabled:opacity-40">
@@ -126,41 +136,56 @@ export function SfIntakeDialog({ mode, onClose, onCreate, onEdit }: {
     >
       <div className="grid gap-3 sm:grid-cols-3">
         <label className="block">
-          <span className={label}>เลขที่บิล SF</span>
+          <span className={label}>เลขที่บิล SF <span className="text-danger" aria-hidden="true">*</span></span>
           <input value={orderNo} onChange={(e) => setOrderNo(e.target.value)} data-testid="sf-order-no" className={input} />
           {orderMessage && <span role="alert" className="mt-1 block text-sm font-semibold text-danger">{orderMessage}</span>}
         </label>
         <label className="block"><span className={label}>วันที่รับ</span><input type="date" value={orderedAt} onChange={(e) => setOrderedAt(e.target.value)} className={input} /></label>
-        <label className="block"><span className={label}>โน้ต</span><input value={note} onChange={(e) => setNote(e.target.value)} className={input} /></label>
+        <label className="block"><span className={label}>โน้ต</span><input value={note} onChange={(e) => setNote(e.target.value)} placeholder="ไม่บังคับ" className={input} /></label>
       </div>
-      <div>
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h3 className="text-base font-bold">รายการเครื่อง</h3><span className="rounded-full bg-accent px-3 py-1 text-xs font-semibold text-accent-foreground">ยิงบาร์โค้ดเพื่อเพิ่มแถว</span></div>
-        <div className="space-y-2">
-          {rows.map((r, i) => (
-            <div key={r.key}>
-              <div className="grid gap-2 grid-cols-2 md:grid-cols-[1.3fr_1.3fr_1fr_1fr_2.75rem]">
-                {r.locked ? (
-                  <>
-                    <p className="px-3 py-2.5 text-sm text-muted-foreground">{r.imei}</p>
-                    <p className="px-3 py-2.5 text-sm text-muted-foreground">{r.model}</p>
-                    <p className="px-3 py-2.5 text-sm text-muted-foreground">{r.list}</p>
-                    <p className="col-span-2 px-3 py-2.5 text-xs text-muted-foreground">ล็อก — เครื่องออกจากคลังแล้ว</p>
-                  </>
-                ) : (
-                  <>
-                    <input value={r.imei} onChange={(e) => patch(r.key, { imei: e.target.value })} placeholder="IMEI" aria-label="IMEI" data-testid={`sf-device-imei-${i}`} className={cell} />
-                    <input value={r.model} onChange={(e) => patch(r.key, { model: e.target.value })} placeholder="รุ่นเครื่อง" aria-label="รุ่นเครื่อง" data-testid={`sf-device-model-${i}`} className={cell} />
-                    <input type="number" value={r.list} onChange={(e) => patch(r.key, { list: e.target.value })} placeholder="ราคาป้าย SF" aria-label="ราคาป้าย SF" data-testid={`sf-device-price-${i}`} className={cell} />
-                    <input type="number" value={r.sale} onChange={(e) => patch(r.key, { sale: e.target.value })} placeholder="ราคาขาย" aria-label="ราคาขาย" data-testid={`sf-device-sale-price-${i}`} className={cell} />
-                    <button type="button" onClick={() => removeRow(r)} disabled={rows.length === 1} aria-label="ลบแถว" data-testid={`sf-device-remove-${i}`} className="ucom-secondary size-11 justify-self-end text-lg disabled:opacity-30">×</button>
-                  </>
-                )}
-              </div>
-              {(messages[r.key] ?? problems[r.key]) && <p role="alert" className="mt-1 px-3 text-sm font-semibold text-danger">{messages[r.key] ?? problems[r.key]}</p>}
-            </div>
-          ))}
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center gap-3 rounded-2xl border-2 border-dashed border-primary/40 bg-accent px-4 py-3">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" className="shrink-0 text-primary">
+            <path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M8 8v8M12 8v8M16 8v8" />
+          </svg>
+          <span className="flex-1 text-sm font-semibold text-primary">ยิงบาร์โค้ด IMEI ได้เลย · เครื่องถัดไปใช้รุ่นและราคาเดิมให้อัตโนมัติ</span>
+          <span className="rounded-full bg-background px-3 py-1 text-xs font-bold text-primary">พร้อมรับ</span>
         </div>
-        <button type="button" onClick={() => setRows((prev) => [...prev, blank({ model: prev[prev.length - 1]?.model ?? "", list: prev[prev.length - 1]?.list ?? "" })])} className="ucom-secondary mt-3 min-h-11 border-dashed px-5 text-sm text-primary">+ เพิ่มแถวเครื่อง</button>
+        <div className="hidden grid-cols-[2.25rem_1.3fr_1.3fr_1fr_1fr_2.75rem] gap-2 px-1 text-sm font-semibold text-muted-foreground md:grid" aria-hidden="true">
+          <span className="text-center">#</span><span>IMEI</span><span>รุ่นเครื่อง</span><span>ราคาป้าย SF</span><span>ราคาขาย</span><span />
+        </div>
+        <div className="space-y-2">
+          {rows.map((r, i) => {
+            const repeatOf = liveRepeats[i];
+            const message = repeatOf !== undefined ? `IMEI ซ้ำกับแถว ${repeatOf + 1}` : messages[r.key] ?? problems[r.key];
+            // Phones show each device as a card (number and × on top); md+ shows one grid row with × last.
+            return (
+              <div key={r.key} className="rounded-2xl bg-muted/60 p-3 md:rounded-none md:bg-transparent md:p-0">
+                <div className="grid grid-cols-2 items-center gap-2 md:grid-cols-[2.25rem_1.3fr_1.3fr_1fr_1fr_2.75rem]">
+                  <span className={`text-sm font-bold tabular-nums md:text-center ${message ? "text-danger" : "text-muted-foreground"}`}><span className="md:hidden">#</span>{i + 1}</span>
+                  {r.locked ? (
+                    <>
+                      <p className="justify-self-end px-3 py-2.5 text-xs text-muted-foreground md:order-last md:col-span-2 md:justify-self-start">ล็อก — เครื่องออกจากคลังแล้ว</p>
+                      <p className="px-3 py-2.5 text-sm text-muted-foreground">{r.imei}</p>
+                      <p className="px-3 py-2.5 text-sm text-muted-foreground">{r.model}</p>
+                      <p className="px-3 py-2.5 text-sm text-muted-foreground">{r.list}</p>
+                    </>
+                  ) : (
+                    <>
+                      <button type="button" onClick={() => removeRow(r)} disabled={rows.length === 1} aria-label={`ลบแถว ${i + 1}`} data-testid={`sf-device-remove-${i}`} className={`ucom-secondary size-11 justify-self-end text-lg disabled:opacity-30 md:order-last ${message ? "bg-danger-bg text-danger" : ""}`}>×</button>
+                      <input value={r.imei} onChange={(e) => patch(r.key, { imei: e.target.value })} placeholder="IMEI" aria-label="IMEI" aria-invalid={repeatOf !== undefined || undefined} data-testid={`sf-device-imei-${i}`} className={`${cell} tabular-nums ${repeatOf !== undefined ? "border-2 border-danger" : ""}`} />
+                      <input value={r.model} onChange={(e) => patch(r.key, { model: e.target.value })} placeholder="รุ่นเครื่อง" aria-label="รุ่นเครื่อง" data-testid={`sf-device-model-${i}`} className={cell} />
+                      <input type="number" value={r.list} onChange={(e) => patch(r.key, { list: e.target.value })} placeholder="ราคาป้าย SF" aria-label="ราคาป้าย SF" data-testid={`sf-device-price-${i}`} className={`${cell} text-right tabular-nums`} />
+                      <input type="number" value={r.sale} onChange={(e) => patch(r.key, { sale: e.target.value })} placeholder="ราคาขาย (เท่าป้าย)" aria-label="ราคาขาย" data-testid={`sf-device-sale-price-${i}`} className={`${cell} text-right tabular-nums`} />
+                    </>
+                  )}
+                </div>
+                {message && <p role="alert" className="mt-1 px-3 text-sm font-semibold text-danger md:pl-12">{message}</p>}
+              </div>
+            );
+          })}
+        </div>
+        <button type="button" onClick={() => setRows((prev) => [...prev, blank({ model: prev[prev.length - 1]?.model ?? "", list: prev[prev.length - 1]?.list ?? "" })])} className="ucom-secondary min-h-11 self-start border-dashed px-5 text-sm text-primary">+ เพิ่มแถวเครื่อง</button>
       </div>
     </Modal>
   );
