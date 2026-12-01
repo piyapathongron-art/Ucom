@@ -59,7 +59,7 @@ test.describe('Stock — staff', () => {
   });
 
   test('receive an SF order (bulk device intake)', async ({ page }) => {
-    const orderNo = 'TEST-SF-' + Date.now();
+    const orderNo = 'ZZTEST-SF-' + Date.now();
     const imei = randomImei(2);
     const name = 'ZZTEST-SF-' + Date.now();
     await page.goto('/consignments?tab=sf');

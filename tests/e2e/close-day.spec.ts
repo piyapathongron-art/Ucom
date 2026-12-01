@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { loginAs } from "./repairs-helpers";
+import { loginAs, SKIP_MONEY_WRITES } from "./repairs-helpers";
 
 test.use({ baseURL: "http://localhost:3002" });
 
@@ -10,6 +10,7 @@ function parseNumber(text: string): number {
 }
 
 test("add a shop expense and see the cash-to-send total update, then delete it", async ({ page }) => {
+  test.skip(...SKIP_MONEY_WRITES);
   await loginAs(page, "admin");
   await page.goto("/close-day");
 
@@ -46,6 +47,7 @@ test("add a shop expense and see the cash-to-send total update, then delete it",
 });
 
 test("add off-bill cash income and see the cash-to-send total update, then delete it", async ({ page }) => {
+  test.skip(...SKIP_MONEY_WRITES);
   await loginAs(page, "admin");
   await page.goto("/close-day");
 
@@ -82,6 +84,7 @@ test("add off-bill cash income and see the cash-to-send total update, then delet
 });
 
 test("add off-bill transfer income and confirm it does not change the cash-to-send total", async ({ page }) => {
+  test.skip(...SKIP_MONEY_WRITES);
   await loginAs(page, "admin");
   await page.goto("/close-day");
 
