@@ -12,7 +12,7 @@ async function globalTeardown(): Promise<void> {
     throw new Error("Missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY in .env.local");
   }
   if (!serviceRoleKey) {
-    throw new Error("Missing SUPABASE_SERVICE_ROLE_KEY in .env.local — needed to bypass RLS for sf_commission_receipts cleanup (it has no owner-write policy by design, ADR 0016)");
+    throw new Error("Missing SUPABASE_SERVICE_ROLE_KEY in .env.local — needed to bypass RLS for sf_commission_receipts cleanup (ADR 0016) and for the cash guard's ZZTEST exemption");
   }
 
   const supabase = createClient(url, anonKey);
@@ -113,8 +113,10 @@ async function globalTeardown(): Promise<void> {
   }
 
   // Step b: repair_jobs where customer_name like "ZZTEST%"
+  // once the cash book is open only the service role may delete these, and only ZZTEST rows
+  // without money (migration 20261201090000_cash_guard_e2e_purge)
   try {
-    const { data: deletedJobs, error: err } = await supabase
+    const { data: deletedJobs, error: err } = await supabaseAdmin
       .from("repair_jobs")
       .delete()
       .like("customer_name", "ZZTEST%")
@@ -124,6 +126,21 @@ async function globalTeardown(): Promise<void> {
     console.log(`cleanup: repair_jobs removed ${deletedJobs ? deletedJobs.length : 0}`);
   } catch (err) {
     console.error("cleanup: repair_jobs error", err);
+    hasError = true;
+  }
+
+  // Step b2: consignments hold device_units through a RESTRICT FK and sit behind the same cash guard
+  try {
+    const { data: deletedConsignments, error: err } = await supabaseAdmin
+      .from("consignments")
+      .delete()
+      .like("counterparty_name", "ZZTEST%")
+      .select("id");
+
+    if (err) throw err;
+    console.log(`cleanup: consignments removed ${deletedConsignments ? deletedConsignments.length : 0}`);
+  } catch (err) {
+    console.error("cleanup: consignments error", err);
     hasError = true;
   }
 
@@ -169,12 +186,12 @@ async function globalTeardown(): Promise<void> {
     hasError = true;
   }
 
-  // Step e: sf_orders where order_no like "TEST-SF%"
+  // Step e: sf_orders marked ZZTEST-SF- (runs before 2026-12-01 used TEST-SF-, which this also matches)
   try {
     const { data: deletedOrders, error: err } = await supabase
       .from("sf_orders")
       .delete()
-      .like("order_no", "TEST-SF%")
+      .like("order_no", "%TEST-SF%")
       .select("id");
 
     if (err) throw err;

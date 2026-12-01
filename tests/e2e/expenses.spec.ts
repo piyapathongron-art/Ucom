@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { loginAs } from "./repairs-helpers";
+import { loginAs, SKIP_MONEY_WRITES } from "./repairs-helpers";
 
 test.use({ baseURL: "http://localhost:3002" });
 
@@ -10,6 +10,7 @@ function parseNumber(text: string): number {
 }
 
 test("record an expense and see it in the monthly list and total", async ({ page }) => {
+  test.skip(...SKIP_MONEY_WRITES);
   await loginAs(page, "admin");
   await page.goto("/expenses");
 
@@ -42,6 +43,7 @@ test("record an expense and see it in the monthly list and total", async ({ page
 });
 
 test("top up a wallet and see the balance increase", async ({ page }) => {
+  test.skip(...SKIP_MONEY_WRITES);
   await loginAs(page, "admin");
   await page.goto("/topup");
   await page.locator('[data-testid="open-wallet-fund"]').click();

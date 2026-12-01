@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { loginAs } from "./repairs-helpers";
+import { loginAs, SKIP_MONEY_WRITES } from "./repairs-helpers";
 
 test.use({ baseURL: "http://localhost:3002" });
 
@@ -28,7 +28,7 @@ async function createSfDevice(
 
   await page.goto("/consignments?tab=sf");
   await page.locator('[data-testid="open-sf-intake"]').click();
-  await page.locator('[data-testid="sf-order-no"]').fill("TEST-SF-" + suffix);
+  await page.locator('[data-testid="sf-order-no"]').fill("ZZTEST-SF-" + suffix);
   await page.locator('[data-testid="sf-device-imei-0"]').fill(imei.slice(0, 15));
   await page.locator('[data-testid="sf-device-model-0"]').fill(modelName);
   await page.locator('[data-testid="sf-device-price-0"]').fill(String(opts?.listPrice ?? 3000));
@@ -145,6 +145,7 @@ test("financing an SF device does not require commission; report increases only 
 });
 
 test("cash sale of an SF device books cost = list_price, not 0", async ({ browser }) => {
+  test.skip(...SKIP_MONEY_WRITES);
   const today = todayInBangkok();
   const ownerContext = await browser.newContext();
   const owner = await ownerContext.newPage();

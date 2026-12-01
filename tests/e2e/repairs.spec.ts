@@ -5,6 +5,7 @@ import {
   uniqueCustomer,
   uniqueDevice,
   findJobIdByCustomer,
+  SKIP_MONEY_WRITES,
 } from "./repairs-helpers";
 
 async function createJob(page: Page, customer = uniqueCustomer(), device = uniqueDevice(), quotedPrice = "500") {
@@ -47,6 +48,7 @@ test.describe("Repairs", () => {
   });
 
   test("part cost is write-only", async ({ page }) => {
+    test.skip(...SKIP_MONEY_WRITES);
     await loginAs(page, "staff");
     await page.goto("/repairs");
     const id = await createJob(page);
@@ -79,6 +81,7 @@ test.describe("Repairs", () => {
   });
 
   test("closing a job issues a bill and collects it", async ({ page }) => {
+    test.skip(...SKIP_MONEY_WRITES);
     await loginAs(page, "staff");
     await page.goto("/repairs");
     const id = await createJob(page, uniqueCustomer(), uniqueDevice(), "450");

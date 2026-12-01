@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { SKIP_MONEY_WRITES } from './repairs-helpers';
 
 test.use({ baseURL: 'http://localhost:3002' });
 
@@ -62,6 +63,7 @@ test.describe('POS — staff', () => {
   });
 
   test('checkout with cash', async ({ page }) => {
+    test.skip(...SKIP_MONEY_WRITES);
     const productName = await createTestProduct(page);
     await page.goto('/pos');
     await page.locator('[data-testid="catalog-search"]').fill(productName);
@@ -80,6 +82,7 @@ test.describe('POS — staff', () => {
   });
 
   test('checkout with transfer shows the account field', async ({ page }) => {
+    test.skip(...SKIP_MONEY_WRITES);
     const productName = await createTestProduct(page);
     await page.goto('/pos');
     await page.locator('[data-testid="catalog-search"]').fill(productName);
