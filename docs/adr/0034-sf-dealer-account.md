@@ -1,6 +1,6 @@
 # ADR 0034: SF devices come from a dealer account that is settled by statement, not at sale
 
-Status: Accepted 2026-11-25 (owner answers below). Implemented in migration `20261125150000_sf_dealer_account.sql`; not yet applied to production.
+Status: Accepted 2026-11-25 (owner answers below). Implemented in migration `20261125150000_sf_dealer_account.sql`; applied to production on 2026-12-22.
 
 Changes [ADR 0002](0002-sf-plus-is-not-revenue.md) and [ADR 0017](0017-sf-device-exits-by-instalment-or-cash-sale.md) as described under "What this replaces". ADR 0016 (commission recognised when received) stays.
 

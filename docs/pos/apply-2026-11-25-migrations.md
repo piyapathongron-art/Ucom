@@ -1,6 +1,6 @@
 # Apply runbook: SF/consignment guards and RPC audit fixes (2026-11-25)
 
-Two migrations, merged to `main` in PR #6 and PR #7. Neither has been applied to production yet. Both applied cleanly to a fresh Supabase in CI (PR #8): all 37 migrations, 26 pgTAP tests passing.
+Two migrations, merged to `main` in PR #6 and PR #7. **All applied to production on 2026-12-22**, together with `20261125150000` and `20261201090000`, using `apply-2026-12-22/`; do not run them again. Both applied cleanly to a fresh Supabase in CI (PR #8): all 37 migrations, 26 pgTAP tests passing.
 
 | Order | File | SHA-256 (as on `main`) |
 |---|---|---|
@@ -12,6 +12,29 @@ Follow ADR 0008:
 - Apply only these two files.
 - Record only their two versions in the migration history.
 - Read the result back afterwards.
+
+## Revised order (2026-12-22): use the scripts in `apply-2026-12-22/`
+
+**Delete the e2e test data before migration 3.** Its backfill credits every financed SF phone, and on 2026-12-22 the only two financed phones in production were `ZZTEST` rows (6,000 THB). Dealer entries can never be deleted, so the fake credits and those two phones would stay for good.
+
+Run `00-backup.ps1`, then `apply.ps1`, which runs files 01 to 07 in one `psql` connection, stops at the first error and asks for confirmation first. Or paste each file whole into the SQL editor of project `bihgcdceovfettoxmgme` and run it once, in this order. These files replace the manual wrappers in sections 2, 3 and 7; the smoke test (section 5), the follow-up (section 6) and the opening adjustment (section 7) still apply.
+
+| Step | File | Writes? | Go on only if |
+|---|---|---|---|
+| 0 | `00-backup.ps1` (PowerShell, needs `pg_dump` 17+) | no | it prints `Backup OK` |
+| 1 | `01-preflight.sql` | no | every row is `ok = true` |
+| 2 | `02-apply-purge-guard.sql` (from PR #23) | yes | one row, `20261201090000` |
+| 3 | `03-delete-test-data.sql` (20 rows, permanent) | yes | `0, 0, 0, 0` |
+| 4 | `04-apply-sf-consign-device-guards.sql` | yes | one row, `20261125090000` |
+| 5 | `05-apply-rpc-audit-fixes.sql` | yes | one row, `20261125120000` |
+| 6 | `06-apply-sf-dealer-account.sql` | yes | one row, `20261125150000` |
+| 7 | `07-readback.sql` | no | every row is `ok = true` |
+
+- Steps 2 to 6 are one transaction each. They check the order, the current function bodies and the result, and raise `STOP: …` before the commit if anything is off.
+- On any error, stop and do not skip ahead. If the editor then says the transaction is aborted, run `rollback;`.
+- Steps that already committed stay committed. There is no undo script; the way back is the dump from step 0.
+- Do not run `tests/e2e` against production between steps 1 and 7.
+- The preflight passed on 2026-12-22: all 8 replaced functions match the repo, 0 conflicting SF devices, 0 NaN values.
 
 ## 0. Before anything
 
