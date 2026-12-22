@@ -25,6 +25,11 @@ The product edit form always sent `qty`, with `expected_qty` only on a real qty 
 - `node "src/app/(staff)/stock/qtyToSend.check.mts"`: pass, covers the three cases.
 - `npm run lint`: pass.
 - `npx tsc --noEmit`: pass, after `npm ci` and `npx next typegen` in the fresh worktree (without the generated types it reports missing `PageProps`/`LayoutProps`).
-- Not tested: the browser form and the HTTP call to Supabase. `.env.local` points at production, so saving there writes real data.
+- Browser, local dev server against production, two tabs, one ZZTEST product (owner approved): pass.
+  - Stale form showing 5 while stock was 4: renaming kept 4.
+  - Stale form showing 4 while stock was 3: saving 5 was refused with the reload message, stock stayed 3.
+- The ZZTEST product was deleted afterwards (owner approved); no ZZTEST products remain.
+- Seen, not changed: the edit drawer covers part of the error toast at a 1150 px wide window.
+- Not tested: a real sale made while the form is open; the deployed site.
 
-Not deployed. Nothing written to the database.
+Merged to `dev` in PR #25. Not on the live site yet.
