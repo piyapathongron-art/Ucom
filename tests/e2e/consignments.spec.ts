@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
-import { loginAs } from "./repairs-helpers";
+import { loginAs, SKIP_MONEY_WRITES } from "./repairs-helpers";
 
 test.use({ baseURL: "http://localhost:3002" });
 
@@ -79,6 +79,7 @@ test.afterAll(async () => {
 });
 
 test("outgoing and incoming consignment keep custody, sale and settlement separate", async ({ page }) => {
+  test.skip(...SKIP_MONEY_WRITES);
   test.setTimeout(120_000);
   await loginAs(page, "staff");
   const outImei = `${Date.now()}1`.slice(0, 15);

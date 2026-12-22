@@ -10,6 +10,13 @@ export async function loginAs(page: Page, username: "staff" | "admin") {
   await page.waitForURL((url) => !url.pathname.includes("/login"));
 }
 
+// The suite runs against production, where the cash guard keeps every bill, expense, income
+// and paid part forever. A test that creates one starts with test.skip(...SKIP_MONEY_WRITES).
+export const SKIP_MONEY_WRITES = [
+  process.env.E2E_ALLOW_MONEY_WRITES !== "1",
+  "writes money rows production cannot delete; set E2E_ALLOW_MONEY_WRITES=1 to run",
+] as const;
+
 // Every Thai string the repair specs need, written once here so specs stay ASCII.
 export const TH = {
   statusPending: "รอซ่อม",
