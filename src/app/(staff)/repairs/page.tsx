@@ -1,217 +1,156 @@
 "use client";
 
-import { useDeferredValue, useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
-import { createClient } from "@/lib/supabase/client";
+import { useState } from "react";
 import { PageFrame } from "@/app/_components/PageFrame";
 import { EmptyState } from "@/app/_components/EmptyState";
 import { ErrorPanel } from "@/app/_components/ErrorPanel";
 import { SkeletonRows } from "@/app/_components/Skeleton";
-import { toThaiError } from "@/lib/errors";
 import { PaginationControls } from "@/app/_components/PaginationControls";
-import { orIlike, pageRange } from "@/lib/supabase/pagination";
-import { IntakeForm, type RepairIntakeSave } from "./IntakeForm";
+import { Button, Input, SegmentedTabs, type SegmentedTabItem } from "@/app/_components/ui";
+import { IntakeForm } from "./IntakeForm";
 import { RepairTable, RepairTableHead } from "./RepairTable";
-import type { CloseJobPayload } from "./CloseJobDialog";
-import type { PartPaidFrom, RepairRow } from "./types";
-import { cashWrite, withReceivingIntake } from "@/lib/cash/client";
-import { prepareReceipt, sendRepairReceipt } from "@/lib/cash/receipt";
-import { parseMoney } from "@/lib/cash/money";
+import { RepairDialogs } from "./RepairDialogs";
+import { useRepairsData } from "./useRepairsData";
+import type { RepairFilter, RepairRow } from "./types";
 
 export default function RepairsPage() {
-  const supabase = createClient();
-
-  const [rows, setRows] = useState<RepairRow[]>([]);
-  const [search, setSearch] = useState("");
-  const deferredSearch = useDeferredValue(search);
-  const [statusFilter, setStatusFilter] = useState<"open" | "collected" | "abandoned" | "all">("open");
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(25);
-  const [total, setTotal] = useState(0);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const d = useRepairsData();
   const [isIntakeOpen, setIsIntakeOpen] = useState(false);
-  const [reloadKey, setReloadKey] = useState(0);
-  const requestRef = useRef(0);
+  const [activePartJob, setActivePartJob] = useState<RepairRow | null>(null);
+  const [activeEditJob, setActiveEditJob] = useState<RepairRow | null>(null);
+  const [activeCloseJob, setActiveCloseJob] = useState<RepairRow | null>(null);
+  const [activeAbandonJob, setActiveAbandonJob] = useState<RepairRow | null>(null);
 
-  async function loadRepairs() {
-    const requestId = ++requestRef.current;
-    setIsLoading(true);
-    try {
-      const { from, to } = pageRange(page, pageSize);
-      let query = supabase.from("v_pos_repairs").select("*", { count: "exact" });
-      const searchFilter = orIlike(["customer_name", "device_desc", "customer_phone"], deferredSearch);
-      if (searchFilter) query = query.or(searchFilter);
-      if (statusFilter === "open") {
-        query = query.in("status", ["pending", "in_progress", "ready"]);
-      } else if (statusFilter !== "all") {
-        query = query.eq("status", statusFilter);
-      }
-      const result = await query
-        .order("received_at", { ascending: false })
-        .order("id", { ascending: false })
-        .range(from, to);
-      if (result.error) throw result.error;
-      if (requestId !== requestRef.current) return;
-      const nextRows = (result.data as RepairRow[]) ?? [];
-      const nextTotal = result.count ?? nextRows.length;
-      if (nextRows.length === 0 && nextTotal > 0 && page > 1) {
-        setPage((current) => Math.max(1, current - 1));
-        return;
-      }
-      setRows(nextRows);
-      setTotal(nextTotal);
-      setError(null);
-    } catch (loadError) {
-      if (requestId !== requestRef.current) return;
-      setRows([]);
-      setTotal(0);
-      setError(toThaiError(loadError));
-    } finally {
-      if (requestId === requestRef.current) setIsLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    Promise.resolve().then(() => loadRepairs());
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, pageSize, statusFilter, deferredSearch, reloadKey]);
-
-  // Runs one mutation RPC: toasts a Thai message on failure, reloads the list on success.
-  async function run(call: PromiseLike<{ error: unknown }>, successMessage?: string) {
-    const { error } = await call;
-    if (error) {
-      toast.error(toThaiError(error), { duration: Infinity });
-      return false;
-    }
-    if (successMessage) toast.success(successMessage);
-    setReloadKey((value) => value + 1);
-    return true;
-  }
-
-  const createJob = (input: RepairIntakeSave) =>
-    run(supabase.rpc("rpc_create_repair_job", { payload: input }), "รับงานซ่อมแล้ว");
-
-  const setStatus = async (id: string, status: string) => {
-    await run(supabase.rpc("rpc_set_repair_status", { p_job_id: id, p_status: status }), status === "abandoned" ? "ตัดงานทิ้งแล้ว" : undefined);
-  };
-
-  const setPartCost = async (id: string, cost: string, paidFrom: PartPaidFrom) => {
-    try { return await run(cashWrite(`part:${id}`, "part", { id, amount: parseMoney(cost), fund: paidFrom === "cash" ? "drawer" : paidFrom }, () => supabase.rpc("rpc_set_part_cost", { p_job_id: id, p_cost: Number(cost), p_paid_from: paidFrom === "transfer" ? "transfer" : "cash" })), "บันทึกต้นทุนอะไหล่แล้ว"); }
-    catch { toast.error("กรอกจำนวนเงินให้ถูกต้อง ทศนิยมไม่เกิน 2 ตำแหน่ง"); return false; }
-  };
-
-  const closeJob = async (id: string, draft: CloseJobPayload) => {
-    try {
-      return await withReceivingIntake(async status => {
-        const payload = prepareReceipt(draft, status);
-        return run(sendRepairReceipt(id, payload), "ออกบิลและปิดงานแล้ว");
-      });
-    } catch (failure) {
-      toast.error(failure instanceof Error ? failure.message : "ตรวจสถานะเงินสดไม่สำเร็จ");
-      return false;
-    }
-  };
+  const filterTabs: SegmentedTabItem<RepairFilter>[] = [
+    { value: "open", label: "เปิดอยู่", badge: d.counts.open, testId: "filter-open" },
+    { value: "ready", label: "รอรับเครื่อง", badge: d.counts.ready, testId: "filter-ready" },
+    { value: "collected", label: "รับแล้ว", badge: d.counts.collected, testId: "filter-collected" },
+    { value: "abandoned", label: "ลูกค้าทิ้ง", badge: d.counts.abandoned, testId: "filter-abandoned" },
+    { value: "all", label: "ทั้งหมด", badge: d.counts.all, testId: "filter-all" },
+  ];
 
   return (
     <PageFrame
       page="repairs"
       title="งานซ่อม"
-      description={`${total.toLocaleString("th-TH")} งานตามตัวกรองปัจจุบัน`}
+      description={`${d.total.toLocaleString("th-TH")} งานตามตัวกรองปัจจุบัน`}
       actions={
-        <button type="button" onClick={() => setIsIntakeOpen(true)} data-testid="open-intake-form" className="ucom-primary px-[18px] py-2.5">
+        <Button
+          variant="primary"
+          onClick={() => setIsIntakeOpen(true)}
+          data-testid="open-intake-form"
+        >
           + รับงานซ่อมใหม่
-        </button>
+        </Button>
       }
     >
-      {error && <ErrorPanel message={error} onRetry={() => setReloadKey((value) => value + 1)} />}
+      {d.error && <ErrorPanel message={d.error} onRetry={d.reload} />}
 
-      <IntakeForm open={isIntakeOpen} onClose={() => setIsIntakeOpen(false)} onSave={createJob} />
+      <IntakeForm open={isIntakeOpen} onClose={() => setIsIntakeOpen(false)} onSave={d.createJob} />
 
       <div className="ucom-toolbar">
-        <div className="flex flex-wrap gap-1 rounded-full bg-sunken p-1">
-          <button
-            type="button"
-            onClick={() => {
-              setStatusFilter("open");
-              setPage(1);
-            }}
-            data-testid="filter-open"
-            className={`rounded-full px-4 py-1.5 text-sm ${statusFilter === "open" ? "bg-brand-ink text-white font-semibold" : "text-ink-muted"}`}
-          >
-            เปิดอยู่
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setStatusFilter("collected");
-              setPage(1);
-            }}
-            data-testid="filter-collected"
-            className={`rounded-full px-4 py-1.5 text-sm ${statusFilter === "collected" ? "bg-brand-ink text-white font-semibold" : "text-ink-muted"}`}
-          >
-            รับแล้ว
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setStatusFilter("abandoned");
-              setPage(1);
-            }}
-            data-testid="filter-abandoned"
-            className={`rounded-full px-4 py-1.5 text-sm ${statusFilter === "abandoned" ? "bg-brand-ink text-white font-semibold" : "text-ink-muted"}`}
-          >
-            ลูกค้าทิ้ง
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setStatusFilter("all");
-              setPage(1);
-            }}
-            data-testid="filter-all"
-            className={`rounded-full px-4 py-1.5 text-sm ${statusFilter === "all" ? "bg-brand-ink text-white font-semibold" : "text-ink-muted"}`}
-          >
-            ทั้งหมด
-          </button>
-        </div>
-        <input
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(1);
+        <SegmentedTabs
+          items={filterTabs}
+          value={d.statusFilter}
+          onChange={(next) => {
+            d.setStatusFilter(next);
+            d.setPage(1);
           }}
-          placeholder="ค้นหาชื่อ/เครื่อง/เบอร์"
-          data-testid="repair-search"
-          className="ucom-field ml-auto w-full !rounded-full px-3.5 py-2 text-sm md:w-80"
+          ariaLabel="ตัวกรองสถานะงานซ่อม"
         />
+        <div className="relative ml-auto w-full md:w-80">
+          <Input
+            value={d.search}
+            onChange={(e) => {
+              d.setSearch(e.target.value);
+              d.setPage(1);
+            }}
+            placeholder="ค้นหาชื่อ/เครื่อง/เบอร์"
+            data-testid="repair-search"
+            className="!rounded-full pr-9"
+          />
+          {d.search && (
+            <button
+              type="button"
+              onClick={() => {
+                d.setSearch("");
+                d.setPage(1);
+              }}
+              aria-label="ล้างคำค้นหา"
+              className="absolute right-2 top-1/2 -translate-y-1/2 grid h-7 w-7 place-items-center rounded-full text-ink-muted hover:bg-surface-elevated hover:text-ink"
+            >
+              ×
+            </button>
+          )}
+        </div>
       </div>
 
-      {isLoading && rows.length === 0 ? (
+      {d.isLoading && d.rows.length === 0 ? (
         <SkeletonRows cols={7} head={<RepairTableHead />} />
-      ) : rows.length > 0 ? (
-        <RepairTable rows={rows} onSetStatus={setStatus} onSetPartCost={setPartCost} onCloseJob={closeJob} />
-      ) : !error && (
-        statusFilter === "open" && !search
-          ? <EmptyState title="ยังไม่มีงานซ่อมที่เปิดอยู่" hint="กด “รับงานซ่อมใหม่” เพื่อเริ่มรับงาน" />
-          : <EmptyState title="ไม่พบงานตามตัวกรอง" onClearFilter={() => { setSearch(""); setStatusFilter("open"); setPage(1); }} />
+      ) : d.rows.length > 0 ? (
+        <RepairTable
+          rows={d.rows}
+          cashActive={d.cash.isActive}
+          cashReady={d.cash.isReady}
+          onSetStatus={d.setStatus}
+          onOpenPartCost={setActivePartJob}
+          onOpenEdit={setActiveEditJob}
+          onOpenClose={setActiveCloseJob}
+          onOpenAbandon={setActiveAbandonJob}
+        />
+      ) : (
+        !d.error &&
+        (d.statusFilter === "open" && !d.search ? (
+          <EmptyState
+            title="ยังไม่มีงานซ่อมที่เปิดอยู่"
+            hint="กด “รับงานซ่อมใหม่” เพื่อเริ่มรับงาน"
+          />
+        ) : (
+          <EmptyState
+            title="ไม่พบงานตามตัวกรอง"
+            onClearFilter={() => {
+              d.setSearch("");
+              d.setStatusFilter("open");
+              d.setPage(1);
+            }}
+          />
+        ))
       )}
+
       <PaginationControls
-        page={page}
-        pageSize={pageSize}
-        total={total}
-        isLoading={isLoading}
+        page={d.page}
+        pageSize={d.pageSize}
+        total={d.total}
+        isLoading={d.isLoading}
         label="งานซ่อม"
         testIdPrefix="repairs-pagination"
-        onPageChange={setPage}
+        onPageChange={d.setPage}
         onPageSizeChange={(value) => {
-          setPageSize(value);
-          setPage(1);
+          d.setPageSize(value);
+          d.setPage(1);
         }}
       />
+
       <p className="ucom-info">
         “ลูกค้าทิ้ง” คือการตัดงานทิ้ง ไม่ใช่การยกเลิกงาน — แถวจะไม่ถูกลบและกดกลับไปสถานะอื่นไม่ได้
       </p>
+
+      <RepairDialogs
+        activeCloseJob={activeCloseJob}
+        activeAbandonJob={activeAbandonJob}
+        activePartJob={activePartJob}
+        activeEditJob={activeEditJob}
+        cashActive={d.cash.isActive}
+        cashReady={d.cash.isReady}
+        onCloseClose={() => setActiveCloseJob(null)}
+        onCloseAbandon={() => setActiveAbandonJob(null)}
+        onClosePart={() => setActivePartJob(null)}
+        onCloseEdit={() => setActiveEditJob(null)}
+        onCloseJob={d.closeJob}
+        onAbandon={(id) => d.setStatus(id, "abandoned")}
+        onSetPartCost={d.setPartCost}
+        onUpdateJob={d.updateJob}
+      />
     </PageFrame>
   );
 }

@@ -1,5 +1,7 @@
 import type { Tables } from "@/lib/types/database";
 import type { CashPaymentFund } from "@/lib/cash/types";
+import type { BadgeTone } from "@/app/_components/ui";
+import { formatBaht } from "@/app/_components/ui";
 
 export type CaseRow = Tables<"v_pos_consignments">;
 export type Direction = "out" | "in";
@@ -15,6 +17,15 @@ export const statusLabel: Record<string, string> = {
   returned: "คืนเครื่องแล้ว",
 };
 
+export const statusTone: Record<string, BadgeTone> = {
+  placed: "info",
+  reported_sold: "warning",
+  sold_unpaid: "warning",
+  settled: "success",
+  paid: "success",
+  returned: "neutral",
+};
+
 export const actionLabel: Record<Action, string> = {
   return: "ยืนยันคืนเครื่อง",
   report: "ยืนยันคู่ค้าแจ้งขาย",
@@ -23,9 +34,26 @@ export const actionLabel: Record<Action, string> = {
   pay: "ยืนยันจ่ายเจ้าของเครื่อง",
 };
 
-export const money = (value: string) => (/^\d+(\.\d{1,2})?$/.test(value) ? Number(value) : NaN);
-export const fmt = (value: number | null | undefined) =>
-  `฿${Number(value ?? 0).toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+export const money = (value: string) =>
+  /^\d+(\.\d{1,2})?$/.test(value.trim()) ? Number(value.trim()) : NaN;
 
-export type OpenValues = { imei: string; modelName: string; counterparty: string; listedPrice: number };
-export type ActionValues = { salePrice: number; partnerShare: number; amountText: string; shareText: string; fund: CashPaymentFund; operationId: string; paymentMethod: PayMethod; receivingAccount: string };
+export const fmt = (value: number | null | undefined) =>
+  formatBaht(Number(value ?? 0));
+
+export type OpenValues = {
+  imei: string;
+  modelName: string;
+  counterparty: string;
+  listedPrice: number;
+};
+
+export type ActionValues = {
+  salePrice: number;
+  partnerShare: number;
+  amountText: string;
+  shareText: string;
+  fund: CashPaymentFund;
+  operationId: string;
+  paymentMethod: PayMethod;
+  receivingAccount: string;
+};

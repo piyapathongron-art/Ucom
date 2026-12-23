@@ -121,6 +121,7 @@ test("temporary wallet openings support dedicated and POS sales, then reject ove
   await staff.locator('[data-testid="topup-amount"]').fill("20");
   await staff.locator('[data-testid="topup-add"]').click();
   await staff.locator('[data-testid="pay-cash"]').click();
+  await staff.locator('[data-testid="cart-toggle-note"]').click();
   await staff.locator('[data-testid="bill-note"]').fill("ZZTEST-TOPUP-ACCEPTANCE");
   await staff.locator('[data-testid="checkout-submit"]').click();
   await expect(staff.locator('[data-testid="cart-lines"]')).toHaveAttribute("data-count", "0");

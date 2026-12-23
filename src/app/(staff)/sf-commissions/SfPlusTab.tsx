@@ -2,9 +2,11 @@
 
 import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { useSession } from "@/lib/auth/SessionProvider";
 import { ErrorPanel } from "@/app/_components/ErrorPanel";
 import { SkeletonRows } from "@/app/_components/Skeleton";
-import { toThaiError } from "@/lib/errors";
+import { SegmentedTabs, type SegmentedTabItem } from "@/app/_components/ui";
+import { toSafeUserError } from "@/lib/errors";
 import { orIlike, pageRange } from "@/lib/supabase/pagination";
 import type { Tables } from "@/lib/types/database";
 import { PendingList } from "./PendingList";
@@ -13,24 +15,29 @@ import { useSfCommissions } from "./useSfCommissions";
 import { useSfDue } from "./useSfDue";
 import { SfDueList } from "./SfDueList";
 import { SfIntakeDialog, type SfDialogMode } from "./SfIntakeDialog";
-import { todayInBangkok, fmtMoney, formatDate } from "./utils";
+import { todayInBangkok, formatDate } from "./utils";
 
 type PendingRow = Tables<"v_sf_pending">;
 type ReceiptRow = Tables<"v_sf_receipts">;
-
 type SubTab = "due" | "pending" | "receipts";
 
-// SF+ tab of the merged consignment page. The CTA (รับบิล SF) lives in the page header, so the parent
-// passes `isCreateOpen`; after a save we jump to บิลค้าง and highlight the new bill.
-export function SfPlusTab({ isCreateOpen, onCreateClose }: { isCreateOpen: boolean; onCreateClose: () => void }) {
+// SF+ tab of the merged consignment page. The CTA (รับบิล SF) lives in the page header.
+export function SfPlusTab({
+  isCreateOpen,
+  onCreateClose,
+  onCountsChanged,
+}: {
+  isCreateOpen: boolean;
+  onCreateClose: () => void;
+  onCountsChanged?: () => Promise<void>;
+}) {
   const supabase = createClient();
+  const { role } = useSession();
+  const isOwner = role === "owner";
 
-  const [isOwner, setIsOwner] = useState(false);
-  const [roleResolved, setRoleResolved] = useState(false);
   const [tab, setTab] = useState<SubTab>("due");
   const [editId, setEditId] = useState<string | null>(null);
   const [highlightOrderNo, setHighlightOrderNo] = useState<string | null>(null);
-
   const [pending, setPending] = useState<PendingRow[]>([]);
   const [receipts, setReceipts] = useState<ReceiptRow[]>([]);
   const [pendingSearch, setPendingSearch] = useState("");
@@ -60,20 +67,15 @@ export function SfPlusTab({ isCreateOpen, onCreateClose }: { isCreateOpen: boole
       let receiptsQuery = supabase.from("v_sf_receipts").select("*", { count: "exact" });
       const receiptsFilter = orIlike(["imei", "model_name"], deferredReceiptsSearch);
       if (receiptsFilter) receiptsQuery = receiptsQuery.or(receiptsFilter);
+
       const [rPending, rReceipts] = await Promise.all([
-        pendingQuery
-          .order("financed_at", { ascending: false })
-          .order("device_unit_id", { ascending: true })
-          .range(pendingRange.from, pendingRange.to),
-        receiptsQuery
-          .order("received_on", { ascending: false })
-          .order("recorded_at", { ascending: false })
-          .order("id", { ascending: false })
-          .range(receiptsRange.from, receiptsRange.to),
+        pendingQuery.order("financed_at", { ascending: false }).order("device_unit_id", { ascending: true }).range(pendingRange.from, pendingRange.to),
+        receiptsQuery.order("received_on", { ascending: false }).order("recorded_at", { ascending: false }).order("id", { ascending: false }).range(receiptsRange.from, receiptsRange.to),
       ]);
       if (rPending.error) throw rPending.error;
       if (rReceipts.error) throw rReceipts.error;
       if (requestId !== requestRef.current) return;
+
       const nextPending = rPending.data ?? [];
       const nextReceipts = rReceipts.data ?? [];
       const nextPendingTotal = rPending.count ?? nextPending.length;
@@ -86,59 +88,19 @@ export function SfPlusTab({ isCreateOpen, onCreateClose }: { isCreateOpen: boole
       setReceiptsTotal(nextReceiptsTotal);
     } catch (err) {
       if (requestId !== requestRef.current) return;
-      setError(toThaiError(err));
+      setError(toSafeUserError(err));
     } finally {
       if (requestId === requestRef.current) setIsLoading(false);
     }
   };
 
-  const {
-    recordingId, setRecordingId,
-    recordAmount, setRecordAmount,
-    recordDate, setRecordDate,
-    recordSubmitting,
-    recordError, setRecordError,
-    handleRecord,
-    correctingId, setCorrectingId,
-    correctAmount, setCorrectAmount,
-    correctDate, setCorrectDate,
-    correctReason, setCorrectReason,
-    correctSubmitting,
-    correctError, setCorrectError,
-    handleCorrect,
-  } = useSfCommissions(fetchData);
+  const refreshAll = async () => {
+    await fetchData();
+    await onCountsChanged?.();
+  };
 
-  const {
-    dueList,
-    devicesByOrder,
-    isLoading: dueIsLoading,
-    error: dueError,
-    setError: setDueError,
-    loadDueList,
-    loadDevicesForOrder,
-    createOrder,
-    saveOrder,
-    deleteOrder,
-  } = useSfDue(fetchData);
-
-  useEffect(() => {
-    supabase.auth.getUser().then(({ data: { user } }) => {
-      if (user) {
-        supabase
-          .from("profiles")
-          .select("role")
-          .eq("id", user.id)
-          .single()
-          .then(({ data }) => {
-            setIsOwner(data?.role === "owner");
-            setRoleResolved(true);
-          });
-      } else {
-        setRoleResolved(true);
-      }
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const commissions = useSfCommissions(refreshAll);
+  const due = useSfDue(refreshAll);
 
   useEffect(() => {
     Promise.resolve().then(() => fetchData());
@@ -146,25 +108,25 @@ export function SfPlusTab({ isCreateOpen, onCreateClose }: { isCreateOpen: boole
   }, [pendingPage, pendingPageSize, deferredPendingSearch, receiptsPage, receiptsPageSize, deferredReceiptsSearch]);
 
   useEffect(() => {
-    Promise.resolve().then(() => loadDueList());
+    Promise.resolve().then(() => due.loadDueList());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const nDue = dueList.filter((o) => (o.unfinanced_count ?? 0) > 0).length;
-  const editOrder = editId ? dueList.find((o) => o.sf_order_id === editId) : undefined;
+  const nDue = due.dueList.filter((o) => (o.unfinanced_count ?? 0) > 0).length;
+  const editOrder = editId ? due.dueList.find((o) => o.sf_order_id === editId) : undefined;
   const dialogMode: SfDialogMode | null = isCreateOpen
     ? { type: "create" }
-    : editOrder && devicesByOrder[editOrder.sf_order_id!]
-      ? { type: "edit", order: editOrder, devices: devicesByOrder[editOrder.sf_order_id!] }
+    : editOrder && due.devicesByOrder[editOrder.sf_order_id!]
+      ? { type: "edit", order: editOrder, devices: due.devicesByOrder[editOrder.sf_order_id!] }
       : null;
 
   function openEdit(orderId: string) {
     setEditId(orderId);
-    if (!devicesByOrder[orderId]) void loadDevicesForOrder(orderId);
+    if (!due.devicesByOrder[orderId]) void due.loadDevicesForOrder(orderId);
   }
 
-  async function onCreate(payload: Parameters<typeof createOrder>[0]) {
-    const ok = await createOrder(payload);
+  async function onCreate(payload: Parameters<typeof due.createOrder>[0]) {
+    const ok = await due.createOrder(payload);
     if (ok) {
       setTab("due");
       setHighlightOrderNo(payload.order_no);
@@ -172,65 +134,61 @@ export function SfPlusTab({ isCreateOpen, onCreateClose }: { isCreateOpen: boole
     return ok;
   }
 
-  const subTabs: [SubTab, string][] = [["due", `บิลค้าง (${nDue})`], ["pending", "รอค่าคอม"], ["receipts", "ยืนยันแล้ว"]];
+  const subTabs: SegmentedTabItem<SubTab>[] = [
+    { value: "due", label: "บิลค้าง", badge: nDue, testId: "sf-tab-due" },
+    { value: "pending", label: "รอค่าคอม", badge: pendingTotal, testId: "sf-tab-pending" },
+    { value: "receipts", label: "ยืนยันแล้ว", badge: receiptsTotal, testId: "sf-tab-receipts" },
+  ];
 
   return (
     <>
-      <div role="tablist" className="flex flex-wrap gap-2">
-        {subTabs.map(([key, label]) => (
-          <button
-            key={key}
-            role="tab"
-            aria-selected={tab === key}
-            data-testid={`sf-tab-${key}`}
-            onClick={() => { setTab(key); setHighlightOrderNo(null); }}
-            className={`rounded-full px-4 py-1.5 text-sm ${tab === key ? "bg-brand-ink font-semibold text-white" : "ucom-field border-dashed text-ink-muted"}`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <SegmentedTabs
+        items={subTabs}
+        value={tab}
+        onChange={(next) => {
+          setTab(next);
+          setHighlightOrderNo(null);
+        }}
+        size="sm"
+        ariaLabel="หมวดย่อย SF+"
+      />
 
       {error && <ErrorPanel message={error} onRetry={() => void fetchData()} />}
+      {(isLoading || due.isLoading) && tab !== "due" && <SkeletonRows cols={5} />}
 
-      {(isLoading || dueIsLoading) && tab !== "due" && <SkeletonRows cols={5} />}
-
-      {tab === "due" && (
-        dueIsLoading && dueList.length === 0
-          ? <SkeletonRows cols={5} />
-          : <>
-              {dueError && <ErrorPanel message={dueError} onRetry={() => { setDueError(null); void loadDueList(); }} />}
-              <SfDueList dueList={dueList} highlightOrderNo={highlightOrderNo} onEdit={openEdit} deleteOrder={deleteOrder} />
-            </>
-      )}
+      {tab === "due" &&
+        (due.isLoading && due.dueList.length === 0 ? (
+          <SkeletonRows cols={5} />
+        ) : (
+          <>
+            {due.error && (
+              <ErrorPanel message={due.error} onRetry={() => { due.setError(null); void due.loadDueList(); }} />
+            )}
+            <SfDueList dueList={due.dueList} highlightOrderNo={highlightOrderNo} onEdit={openEdit} deleteOrder={due.deleteOrder} />
+          </>
+        ))}
 
       {tab === "pending" && (
         <PendingList
           pending={pending}
           search={pendingSearch}
-          onSearchChange={(value) => {
-            setPendingSearch(value);
-            setPendingPage(1);
-          }}
+          onSearchChange={(value) => { setPendingSearch(value); setPendingPage(1); }}
           page={pendingPage}
           pageSize={pendingPageSize}
           total={pendingTotal}
           isLoading={isLoading}
           onPageChange={setPendingPage}
-          onPageSizeChange={(value) => {
-            setPendingPageSize(value);
-            setPendingPage(1);
-          }}
-          recordingId={recordingId}
-          recordAmount={recordAmount}
-          recordDate={recordDate}
-          recordSubmitting={recordSubmitting}
-          recordError={recordError}
-          onOpen={(id) => { setRecordingId(id); setRecordAmount(""); setRecordDate(todayInBangkok()); setRecordError(null); }}
-          onCancel={() => { setRecordingId(null); setRecordError(null); }}
-          onAmountChange={setRecordAmount}
-          onDateChange={setRecordDate}
-          onSubmit={handleRecord}
+          onPageSizeChange={(value) => { setPendingPageSize(value); setPendingPage(1); }}
+          recordingId={commissions.recordingId}
+          recordAmount={commissions.recordAmount}
+          recordDate={commissions.recordDate}
+          recordSubmitting={commissions.recordSubmitting}
+          recordError={commissions.recordError}
+          onOpen={(id) => { commissions.setRecordingId(id); commissions.setRecordAmount(""); commissions.setRecordDate(todayInBangkok()); commissions.setRecordError(null); }}
+          onCancel={() => { commissions.setRecordingId(null); commissions.setRecordError(null); }}
+          onAmountChange={commissions.setRecordAmount}
+          onDateChange={commissions.setRecordDate}
+          onSubmit={commissions.handleRecord}
           formatDate={formatDate}
           todayInBangkok={todayInBangkok}
         />
@@ -240,45 +198,38 @@ export function SfPlusTab({ isCreateOpen, onCreateClose }: { isCreateOpen: boole
         <ReceiptsList
           receipts={receipts}
           search={receiptsSearch}
-          onSearchChange={(value) => {
-            setReceiptsSearch(value);
-            setReceiptsPage(1);
-          }}
+          onSearchChange={(value) => { setReceiptsSearch(value); setReceiptsPage(1); }}
           page={receiptsPage}
           pageSize={receiptsPageSize}
           total={receiptsTotal}
           isLoading={isLoading}
           onPageChange={setReceiptsPage}
-          onPageSizeChange={(value) => {
-            setReceiptsPageSize(value);
-            setReceiptsPage(1);
-          }}
+          onPageSizeChange={(value) => { setReceiptsPageSize(value); setReceiptsPage(1); }}
           isOwner={isOwner}
-          roleResolved={roleResolved}
-          correctingId={correctingId}
-          correctAmount={correctAmount}
-          correctDate={correctDate}
-          correctReason={correctReason}
-          correctSubmitting={correctSubmitting}
-          correctError={correctError}
-          onOpen={(r) => { setCorrectingId(r.device_unit_id ?? null); setCorrectAmount(String(r.amount ?? "")); setCorrectDate(r.received_on ?? todayInBangkok()); setCorrectReason(""); setCorrectError(null); }}
-          onCancel={() => { setCorrectingId(null); setCorrectError(null); }}
-          onAmountChange={setCorrectAmount}
-          onDateChange={setCorrectDate}
-          onReasonChange={setCorrectReason}
-          onSubmit={handleCorrect}
+          correctingId={commissions.correctingId}
+          correctAmount={commissions.correctAmount}
+          correctDate={commissions.correctDate}
+          correctReason={commissions.correctReason}
+          correctSubmitting={commissions.correctSubmitting}
+          correctError={commissions.correctError}
+          onOpen={(r) => { commissions.setCorrectingId(r.device_unit_id ?? null); commissions.setCorrectAmount(String(r.amount ?? "")); commissions.setCorrectDate(r.received_on ?? todayInBangkok()); commissions.setCorrectReason(""); commissions.setCorrectError(null); }}
+          onCancel={() => { commissions.setCorrectingId(null); commissions.setCorrectError(null); }}
+          onAmountChange={commissions.setCorrectAmount}
+          onDateChange={commissions.setCorrectDate}
+          onReasonChange={commissions.setCorrectReason}
+          onSubmit={commissions.handleCorrect}
           formatDate={formatDate}
-          fmtMoney={fmtMoney}
           todayInBangkok={todayInBangkok}
         />
       )}
+
       {dialogMode && (
         <SfIntakeDialog
           key={dialogMode.type + (editId ?? "")}
           mode={dialogMode}
           onClose={() => { onCreateClose(); setEditId(null); }}
           onCreate={onCreate}
-          onEdit={saveOrder}
+          onEdit={due.saveOrder}
         />
       )}
     </>

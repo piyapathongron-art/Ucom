@@ -34,7 +34,7 @@ test.describe('Stock — owner', () => {
     const costInput = page.locator(`[data-testid="stock-cost-${rowId}"]`);
     const next = (Number(await costInput.inputValue()) || 0) + 1;
     await costInput.fill(String(next));
-    await page.locator(`[data-testid="stock-save-cost-${rowId}"]`).click();
+    await page.locator(`[data-testid="stock-save-${rowId}"]`).click();
     await expect(page.getByText('บันทึกต้นทุนแล้ว')).toBeVisible();
 
     await page.reload();

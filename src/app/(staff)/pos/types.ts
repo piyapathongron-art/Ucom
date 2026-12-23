@@ -1,9 +1,26 @@
 import type { Tables } from "@/lib/types/database";
 
-export type CatalogRow = Tables<"v_pos_catalog"> & {
-  acquisition?: string | null;
-};
+export type CatalogRow = Tables<"v_pos_catalog">;
 export type Carrier = Tables<"v_pos_topup_carriers">;
+export type TopupWallet = Tables<"v_pos_topup_wallet_balance">;
+
+export type CartDraft = {
+  paymentMethod: "cash" | "transfer";
+  receivingAccount: string;
+  billDiscount: string;
+  billDiscountReason: string;
+  note: string;
+  receivedAmount: string;
+};
+
+export const INITIAL_CART_DRAFT: CartDraft = {
+  paymentMethod: "cash",
+  receivingAccount: "",
+  billDiscount: "",
+  billDiscountReason: "",
+  note: "",
+  receivedAmount: "",
+};
 
 export type CartLine =
   | {

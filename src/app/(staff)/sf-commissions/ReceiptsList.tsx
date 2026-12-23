@@ -1,12 +1,12 @@
 import type { Tables } from "@/lib/types/database";
 import { PaginationControls } from "@/app/_components/PaginationControls";
+import { Button, InlineAlert, Input, formatBaht } from "@/app/_components/ui";
 
 type ReceiptRow = Tables<"v_sf_receipts">;
 
 export function ReceiptsList({
   receipts,
   isOwner,
-  roleResolved,
   correctingId,
   correctAmount,
   correctDate,
@@ -20,7 +20,6 @@ export function ReceiptsList({
   onReasonChange,
   onSubmit,
   formatDate,
-  fmtMoney,
   todayInBangkok,
   search,
   onSearchChange,
@@ -33,7 +32,6 @@ export function ReceiptsList({
 }: {
   receipts: ReceiptRow[];
   isOwner: boolean;
-  roleResolved: boolean;
   correctingId: string | null;
   correctAmount: string;
   correctDate: string;
@@ -47,7 +45,6 @@ export function ReceiptsList({
   onReasonChange: (value: string) => void;
   onSubmit: (e: React.FormEvent) => void;
   formatDate: (iso: string | null) => string;
-  fmtMoney: (n: number) => string;
   todayInBangkok: () => string;
   search: string;
   onSearchChange: (value: string) => void;
@@ -58,125 +55,140 @@ export function ReceiptsList({
   onPageChange: (page: number) => void;
   onPageSizeChange: (pageSize: number) => void;
 }) {
-  const showCorrectionColumn = roleResolved && isOwner;
-
   return (
     <section className="space-y-4">
-      <div>
-        <h2 className="mt-1 text-xl font-semibold">ค่าคอมที่ยืนยันแล้ว ({total})</h2>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-lg font-bold text-ink">
+          ค่าคอมที่ยืนยันแล้ว <span className="num text-ink-muted">({total})</span>
+        </h2>
+        <div className="relative w-full md:w-80">
+          <Input
+            value={search}
+            onChange={(event) => onSearchChange(event.target.value)}
+            data-testid="sf-receipts-search"
+            placeholder="ค้นหา IMEI / รุ่น"
+            className="!rounded-full pr-9"
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => onSearchChange("")}
+              aria-label="ล้างคำค้นหา"
+              className="absolute right-2 top-1/2 -translate-y-1/2 grid h-7 w-7 place-items-center rounded-full text-ink-muted hover:bg-surface-elevated hover:text-ink"
+            >
+              ×
+            </button>
+          )}
+        </div>
       </div>
-      <input
-        value={search}
-        onChange={(event) => onSearchChange(event.target.value)}
-        data-testid="sf-receipts-search"
-        placeholder="ค้นหา IMEI / รุ่น"
-        className="ucom-field w-full px-3 py-2 text-sm md:w-80"
-      />
+
       {receipts.length === 0 ? (
         <p className="text-sm text-ink-muted">ยังไม่มีรายการ</p>
       ) : (
         <div className="ucom-table-wrap">
           <table className="ucom-table">
-            <thead className="bg-surface">
+            <thead>
               <tr>
-                <th className="px-4 py-2 font-medium text-ink-muted">IMEI</th>
-                <th className="px-4 py-2 font-medium text-ink-muted">รุ่น</th>
-                <th className="px-4 py-2 font-medium text-ink-muted">ยอด (บาท)</th>
-                <th className="px-4 py-2 font-medium text-ink-muted">วันที่รับเงิน</th>
-                <th className="px-4 py-2 font-medium text-ink-muted">บันทึกเมื่อ</th>
-                {showCorrectionColumn && (
-                  <th className="px-4 py-2 font-medium text-ink-muted"></th>
-                )}
+                <th>IMEI</th>
+                <th>รุ่น</th>
+                <th className="text-right">ยอด</th>
+                <th>วันที่รับเงิน</th>
+                <th>บันทึกเมื่อ</th>
+                {isOwner && <th className="text-right">จัดการ</th>}
               </tr>
             </thead>
             <tbody>
               {receipts.map((row) => (
                 <tr key={row.id} className="border-t border-border">
-                  <td className="px-4 py-2 font-mono text-xs">{row.imei}</td>
-                  <td className="px-4 py-2">{row.model_name}</td>
-                  <td className="px-4 py-2 font-mono tabular-nums">
-                    {fmtMoney(row.amount ?? 0)}
+                  <td className="font-mono text-xs text-ink">{row.imei}</td>
+                  <td className="text-sm text-ink">{row.model_name}</td>
+                  <td className="num text-right text-sm font-semibold text-ink">
+                    {formatBaht(row.amount ?? 0)}
                   </td>
-                  <td className="px-4 py-2 text-ink-muted">{row.received_on}</td>
-                  <td className="px-4 py-2 text-ink-muted">{formatDate(row.recorded_at)}</td>
-                  {showCorrectionColumn && (
-                    <td className="px-4 py-2">
+                  <td className="text-sm text-ink-muted">{row.received_on}</td>
+                  <td className="text-sm text-ink-muted">{formatDate(row.recorded_at)}</td>
+                  {isOwner && (
+                    <td className="text-right">
                       {correctingId === row.device_unit_id ? (
-                        <form onSubmit={onSubmit} className="flex flex-wrap items-end gap-2">
+                        <form
+                          onSubmit={onSubmit}
+                          className="flex flex-wrap items-end justify-end gap-2 text-left"
+                        >
                           <div>
-                            <label className="block text-xs text-ink-muted mb-0.5">
+                            <label className="mb-0.5 block text-xs text-ink-muted">
                               ค่าคอมใหม่ (บาท)
                             </label>
-                            <input
+                            <Input
                               data-testid={`sf-correct-amount-${row.device_unit_id}`}
                               type="number"
+                              numeric
                               min="0"
                               step="any"
                               required
                               value={correctAmount}
                               onChange={(e) => onAmountChange(e.target.value)}
-                              className="ucom-field w-28 px-2 py-1.5 text-sm"
+                              className="!min-h-9 w-28 !px-2.5 !py-1.5"
                               placeholder="0.00"
                             />
                           </div>
                           <div>
-                            <label className="block text-xs text-ink-muted mb-0.5">
+                            <label className="mb-0.5 block text-xs text-ink-muted">
                               วันที่รับเงิน
                             </label>
-                            <input
+                            <Input
                               data-testid={`sf-correct-date-${row.device_unit_id}`}
                               type="date"
                               required
                               max={todayInBangkok()}
                               value={correctDate}
                               onChange={(e) => onDateChange(e.target.value)}
-                              className="ucom-field px-2 py-1.5 text-sm"
+                              className="!min-h-9 w-auto !px-2.5 !py-1.5"
                             />
                           </div>
                           <div>
-                            <label className="block text-xs text-ink-muted mb-0.5">
+                            <label className="mb-0.5 block text-xs text-ink-muted">
                               เหตุผลในการแก้ไข
                             </label>
-                            <input
+                            <Input
                               data-testid={`sf-correct-reason-${row.device_unit_id}`}
                               type="text"
                               required
                               value={correctReason}
                               onChange={(e) => onReasonChange(e.target.value)}
-                              className="ucom-field w-48 px-2 py-1.5 text-sm"
+                              className="!min-h-9 w-48 !px-2.5 !py-1.5"
                               placeholder="เช่น บันทึกผิด"
                             />
                           </div>
                           {correctError && (
-                            <p className="w-full text-xs text-danger">{correctError}</p>
+                            <div className="w-full">
+                              <InlineAlert tone="danger">{correctError}</InlineAlert>
+                            </div>
                           )}
-                          <div className="flex gap-2">
-                            <button
-                              data-testid={`sf-correct-submit-${row.device_unit_id}`}
+                          <div className="flex gap-1.5">
+                            <Button
+                              size="sm"
+                              variant="primary"
                               type="submit"
-                              disabled={correctSubmitting}
-                              className="ucom-primary px-3 py-1 text-xs disabled:opacity-50"
+                              isLoading={correctSubmitting}
+                              loadingLabel="กำลังแก้ไข..."
+                              data-testid={`sf-correct-submit-${row.device_unit_id}`}
                             >
-                              {correctSubmitting ? "กำลังแก้ไข..." : "ยืนยันแก้ไข"}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={onCancel}
-                              className="ucom-secondary px-3 py-1 text-xs"
-                            >
+                              ยืนยันแก้ไข
+                            </Button>
+                            <Button size="sm" variant="secondary" onClick={onCancel}>
                               ยกเลิก
-                            </button>
+                            </Button>
                           </div>
                         </form>
                       ) : (
-                        <button
+                        <Button
+                          size="sm"
+                          variant="secondary"
                           data-testid={`sf-correct-open-${row.device_unit_id}`}
-                          type="button"
                           onClick={() => onOpen(row)}
-                          className="ucom-secondary px-3 py-1 text-xs"
                         >
                           แก้ไข
-                        </button>
+                        </Button>
                       )}
                     </td>
                   )}
@@ -186,6 +198,7 @@ export function ReceiptsList({
           </table>
         </div>
       )}
+
       <PaginationControls
         page={page}
         pageSize={pageSize}

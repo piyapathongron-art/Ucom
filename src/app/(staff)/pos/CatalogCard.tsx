@@ -1,15 +1,22 @@
 "use client";
 
+import { Badge, Button, formatBaht } from "@/app/_components/ui";
 import { CategoryIcon, ICON_TONE, iconForCategory } from "./CategoryIcon";
 import type { CatalogRow } from "./types";
 
 const LOW_STOCK = 3;
 
 function StockBadge({ item }: { item: CatalogRow }) {
-  if (item.kind !== "product") return <span className="rounded-full bg-sunken px-2 py-0.5 text-[11px] text-ink-muted">1 เครื่อง</span>;
+  if (item.kind !== "product") {
+    return (
+      <Badge tone={item.acquisition === "sf_credit" ? "warning" : "neutral"}>
+        {item.acquisition === "sf_credit" ? "SF+" : "1 เครื่อง"}
+      </Badge>
+    );
+  }
   const qty = item.qty ?? 0;
-  const tone = qty <= 0 ? "bg-danger/15 text-danger" : qty <= LOW_STOCK ? "bg-warning-bg text-warning" : "bg-sunken text-ink-muted";
-  return <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${tone}`}>{qty <= 0 ? "หมด" : `เหลือ ${qty}`}</span>;
+  const tone = qty <= 0 ? "danger" : qty <= LOW_STOCK ? "warning" : "neutral";
+  return <Badge tone={tone}>{qty <= 0 ? "หมด" : `เหลือ ${qty}`}</Badge>;
 }
 
 function CardBody({ item }: { item: CatalogRow }) {
@@ -22,31 +29,52 @@ function CardBody({ item }: { item: CatalogRow }) {
         </span>
         <StockBadge item={item} />
       </div>
-      <div className="mt-3 line-clamp-2 min-h-[2.5rem] text-sm font-semibold leading-5 text-ink">{item.name}</div>
-      <div className="truncate text-xs text-ink-faint">{item.code}</div>
-      <div className="mt-2 font-mono text-lg font-semibold tabular-nums text-ink">
-        ฿{(item.price ?? 0).toLocaleString("th-TH")}
+      <div className="mt-3 line-clamp-2 min-h-[2.5rem] text-sm font-semibold leading-5 text-ink">
+        {item.name}
+      </div>
+      <div className="num truncate text-xs text-ink-faint">{item.code}</div>
+      <div className="num mt-2 text-lg font-semibold text-ink">
+        {formatBaht(item.price ?? 0)}
       </div>
     </>
   );
 }
 
-export function CatalogCard({ item, onAdd, onFinance }: {
+export function CatalogCard({
+  item,
+  onAdd,
+  onFinance,
+}: {
   item: CatalogRow;
   onAdd: (item: CatalogRow) => void;
   onFinance: (item: CatalogRow) => void;
 }) {
   if (item.kind === "device" && item.acquisition === "sf_credit") {
     return (
-      <div data-testid={`catalog-item-device-${item.id}`} className="ucom-surface flex flex-col rounded-2xl p-3">
+      <div
+        data-testid={`catalog-item-device-${item.id}`}
+        className="ucom-surface flex flex-col rounded-card border border-warning/35 p-3"
+      >
         <CardBody item={item} />
         <div className="mt-3 flex gap-2">
-          <button type="button" data-testid="sell-cash-device" onClick={() => onAdd(item)} className="ucom-secondary flex-1 px-2 py-2 text-sm">
+          <Button
+            variant="secondary"
+            size="sm"
+            data-testid="sell-cash-device"
+            onClick={() => onAdd(item)}
+            className="flex-1 !px-2"
+          >
             ขายสด
-          </button>
-          <button type="button" data-testid="finance-device" onClick={() => onFinance(item)} className="ucom-primary flex-1 px-2 py-2 text-sm">
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            data-testid="finance-device"
+            onClick={() => onFinance(item)}
+            className="flex-1 !px-2"
+          >
             ผ่อน SF
-          </button>
+          </Button>
         </div>
       </div>
     );
@@ -59,7 +87,7 @@ export function CatalogCard({ item, onAdd, onFinance }: {
       data-testid={`catalog-item-${item.kind}-${item.id}`}
       onClick={() => onAdd(item)}
       disabled={isSoldOut}
-      className="ucom-surface flex flex-col rounded-2xl border border-transparent p-3 text-left transition-colors hover:border-accent/60 focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:border-transparent"
+      className="ucom-surface flex flex-col rounded-card border border-border-subtle p-3 text-left transition-colors hover:border-accent/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:border-border-subtle"
     >
       <CardBody item={item} />
     </button>

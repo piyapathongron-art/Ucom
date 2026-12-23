@@ -1,51 +1,58 @@
 "use client";
 
-import { REPAIR_STATUS_BADGE, REPAIR_STATUS_LABEL, type PartPaidFrom, type RepairRow, type RepairStatus } from "./types";
-import type { CloseJobPayload } from "./CloseJobDialog";
-import { RepairDialogs } from "./RepairDialogs";
-import { useRepairRowActions } from "./useRepairRowActions";
 import Link from "next/link";
+import { Badge, Button, formatBaht } from "@/app/_components/ui";
+import {
+  REPAIR_STATUS_BADGE,
+  REPAIR_STATUS_LABEL,
+  type RepairRow,
+  type RepairStatus,
+} from "./types";
+import { useRepairRowActions } from "./useRepairRowActions";
 
 export function RepairRowCard({
   row,
+  cashActive,
+  cashReady,
   onSetStatus,
-  onSetPartCost,
-  onCloseJob,
+  onOpenPartCost,
+  onOpenEdit,
+  onOpenClose,
+  onOpenAbandon,
 }: {
   row: RepairRow;
+  cashActive: boolean;
+  cashReady: boolean;
   onSetStatus: (id: string, status: string) => Promise<void>;
-  onSetPartCost: (id: string, cost: string, paidFrom: PartPaidFrom) => Promise<boolean>;
-  onCloseJob: (id: string, payload: CloseJobPayload) => Promise<boolean>;
+  onOpenPartCost: (row: RepairRow) => void;
+  onOpenEdit: (row: RepairRow) => void;
+  onOpenClose: (row: RepairRow) => void;
+  onOpenAbandon: (row: RepairRow) => void;
 }) {
   const {
-    cash,
-    partCostDraft,
-    setPartCostDraft,
-    partPaidFrom,
-    setPartPaidFrom,
-    isEditingPartCost,
-    setIsEditingPartCost,
-    showAbandonConfirm,
-    setShowAbandonConfirm,
-    showCloseDialog,
-    setShowCloseDialog,
-    savingPartCost,
-    canSavePartCost,
     settingStatus,
     receivedAtStr,
     isInSteps,
     nextStep,
     prevStep,
     handleSetStatus,
-    handleSavePartCost,
-  } = useRepairRowActions({ row, onSetStatus, onSetPartCost });
+  } = useRepairRowActions({ row, onSetStatus });
+
+  const cleanTel = row.customer_phone?.replace(/[^\d+]/g, "") ?? "";
 
   return (
     <div className="ucom-surface space-y-3 p-4">
-      <div className="flex justify-between items-start">
+      <div className="flex items-start justify-between gap-2">
         <div>
-          <div className="font-medium text-sm text-ink">{row.customer_name}</div>
-          {row.customer_phone && <div className="text-xs text-ink-muted">{row.customer_phone}</div>}
+          <div className="text-sm font-medium text-ink">{row.customer_name}</div>
+          {row.customer_phone && (
+            <a
+              href={`tel:${cleanTel}`}
+              className="text-xs text-accent underline-offset-2 hover:underline"
+            >
+              {row.customer_phone}
+            </a>
+          )}
         </div>
         <div className="text-xs text-ink-muted">{receivedAtStr}</div>
       </div>
@@ -55,136 +62,113 @@ export function RepairRowCard({
         {row.symptom && <div className="text-xs text-ink-muted">{row.symptom}</div>}
       </div>
 
-      <div className="flex justify-between items-center text-sm">
-        <span className="text-ink-muted">ราคาที่ตกลง:</span>
-        <span className="text-ink font-medium">
-          {row.quoted_price != null ? row.quoted_price.toLocaleString() : "-"}
+      <div className="flex items-center justify-between text-sm">
+        <span className="text-ink-muted">ราคาที่ตกลง</span>
+        <span className="num font-semibold text-ink">
+          {row.quoted_price != null ? formatBaht(row.quoted_price) : "—"}
         </span>
       </div>
 
-      <div className="flex flex-col gap-2 pt-2 border-t border-border">
-        <div className="flex justify-between items-center">
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${REPAIR_STATUS_BADGE[row.status]}`}
-          >
-            <span className="h-1.5 w-1.5 rounded-full bg-current" />
+      <div className="flex flex-col gap-2 border-t border-border pt-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Badge tone={REPAIR_STATUS_BADGE[row.status]} dot>
             {REPAIR_STATUS_LABEL[row.status]}
-          </span>
+          </Badge>
           {isInSteps && (
-            <div className="flex gap-2">
+            <div className="flex gap-1.5">
               {prevStep && (
-                <button
-                  type="button"
-                  onClick={() => handleSetStatus(prevStep)}
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => void handleSetStatus(prevStep)}
                   disabled={settingStatus}
-                  className="ucom-secondary !rounded-full px-2 py-1 text-xs disabled:opacity-40"
                 >
                   ย้อนกลับ
-                </button>
+                </Button>
               )}
               {nextStep && (
-                <button
-                  type="button"
-                  onClick={() => handleSetStatus(nextStep)}
+                <Button
+                  size="sm"
+                  variant="primary"
+                  onClick={() => void handleSetStatus(nextStep)}
                   disabled={settingStatus}
-                  className="ucom-primary !rounded-full px-2 py-1 text-xs disabled:opacity-40"
                 >
                   {REPAIR_STATUS_LABEL[nextStep as RepairStatus]}
-                </button>
+                </Button>
               )}
             </div>
           )}
         </div>
 
         {row.status !== "collected" && (
-          <div className="flex flex-wrap justify-between items-center gap-2 mt-1">
-            <span className="text-sm text-ink-muted">ต้นทุนอะไหล่:</span>
-            {row.part_paid_at && !isEditingPartCost ? (
-              <div className="flex items-center gap-2">
-                <div className="text-sm text-success">กรอกแล้ว</div>
-                <div className="text-xs text-ink-muted">
-                  ({new Date(row.part_paid_at).toLocaleDateString("th-TH", { dateStyle: "short" })})
-                </div>
-                {cash.isActive ? <Link href="/cash" className="text-xs underline">ให้เจ้าของแก้ไขพร้อมเหตุผล</Link> : <button
-                  type="button"
-                  onClick={() => setIsEditingPartCost(true)}
-                  className="ucom-secondary !rounded-full px-2 py-1 text-xs"
-                >
-                  แก้ไข
-                </button>}
-              </div>
-            ) : (
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <span className="text-xs font-semibold text-ink-muted">ต้นทุนอะไหล่</span>
+            {row.part_paid_at ? (
               <div className="flex flex-wrap items-center gap-2">
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  min="0"
-                  step="0.01"
-                  value={partCostDraft}
-                  onChange={(e) => setPartCostDraft(e.target.value)}
-                  placeholder="จำนวนเงิน"
-                  className="ucom-field w-24 px-2 py-1.5 text-sm"
-                />
-                <select aria-label="จ่ายค่าอะไหล่จาก" value={partPaidFrom} onChange={(e) => setPartPaidFrom(e.target.value as PartPaidFrom | "")} data-testid={`repair-part-paid-from-${row.id}`} className="ucom-field px-2 py-1.5 text-sm">
-                  <option value="">วิธีจ่าย</option>
-                  {cash.isActive ? <><option value="drawer">เงินเก๊ะ</option><option value="pending">เงินรอฝาก</option></> : <option value="cash">เงินสด</option>}
-                  <option value="transfer">โอน</option>
-                </select>
-                <button
-                  type="button"
-                  onClick={handleSavePartCost}
-                  disabled={savingPartCost || !canSavePartCost}
-                  className="ucom-secondary !rounded-full px-2 py-1 text-xs disabled:opacity-30"
-                >
-                  บันทึก
-                </button>
-                {isEditingPartCost && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsEditingPartCost(false);
-                      setPartCostDraft("");
-                    }}
-                    className="ucom-secondary !rounded-full px-2 py-1 text-xs"
+                <Badge tone="success">กรอกแล้ว</Badge>
+                <span className="text-xs text-ink-muted">
+                  {new Date(row.part_paid_at).toLocaleDateString("th-TH", {
+                    dateStyle: "short",
+                  })}
+                </span>
+                {cashActive ? (
+                  <Link
+                    href={`/cash?correct=repair_jobs:${row.id}`}
+                    className="text-xs font-medium text-accent underline"
                   >
-                    ยกเลิก
-                  </button>
+                    แก้ไขพร้อมเหตุผล
+                  </Link>
+                ) : (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => onOpenPartCost(row)}
+                  >
+                    แก้ไข
+                  </Button>
                 )}
               </div>
+            ) : (
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={!cashReady}
+                onClick={() => onOpenPartCost(row)}
+              >
+                + กรอกต้นทุน
+              </Button>
             )}
           </div>
         )}
       </div>
 
       {isInSteps && (
-        <div className="flex justify-between items-center pt-2 border-t border-border">
-          <button
-            type="button"
-            onClick={() => setShowCloseDialog(!showCloseDialog)}
-            className="ucom-secondary !rounded-full px-2 py-1 text-sm"
-          >
-            ปิดงาน/ออกบิล
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowAbandonConfirm(true)}
-            className="ucom-danger border-0 px-0 py-1 text-sm underline"
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Button
+              size="sm"
+              variant={row.status === "ready" ? "primary" : "secondary"}
+              onClick={() => onOpenClose(row)}
+            >
+              ปิดงาน/ออกบิล
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => onOpenEdit(row)}
+            >
+              แก้ไขข้อมูล
+            </Button>
+          </div>
+          <Button
+            size="sm"
+            variant="ghost-danger"
+            onClick={() => onOpenAbandon(row)}
           >
             ลูกค้าทิ้ง
-          </button>
+          </Button>
         </div>
       )}
-
-      <RepairDialogs
-        row={row}
-        showClose={showCloseDialog}
-        showAbandon={showAbandonConfirm}
-        onCloseClose={() => setShowCloseDialog(false)}
-        onCloseAbandon={() => setShowAbandonConfirm(false)}
-        onCloseJob={onCloseJob}
-        onAbandon={() => handleSetStatus("abandoned")}
-      />
     </div>
   );
 }

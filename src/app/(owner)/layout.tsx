@@ -1,19 +1,30 @@
+import { redirect } from "next/navigation";
 import { logout } from "@/app/login/actions";
 import NavBar from "@/app/_components/NavBar";
 import { buildNavLinks } from "@/app/_components/navLinks";
-import { createClient } from "@/lib/supabase/server";
+import { getServerSession } from "@/lib/auth/getServerSession";
+import { SessionProvider } from "@/lib/auth/SessionProvider";
+import { OwnerCashBanner } from "./expenses/OwnerCashBanner";
 
 export default async function OwnerLayout({ children }: LayoutProps<"/">) {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  const { data: profile } = user
-    ? await supabase.from("profiles").select("display_name").eq("id", user.id).single()
-    : { data: null };
+  const session = await getServerSession();
+  if (!session) redirect("/login");
+  if (session.role !== "owner") redirect("/pos");
 
   return (
-    <div className="flex min-h-full flex-1 flex-col lg:flex-row">
-      <NavBar links={buildNavLinks(true)} onLogout={logout} displayName={profile?.display_name || "เจ้าของร้าน"} role="เจ้าของร้าน" />
-      <div className="min-w-0 flex-1">{children}</div>
-    </div>
+    <SessionProvider session={session}>
+      <div className="flex min-h-full flex-1 flex-col lg:flex-row">
+        <NavBar
+          links={buildNavLinks(true)}
+          onLogout={logout}
+          displayName={session.displayName}
+          role="เจ้าของร้าน"
+        />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <OwnerCashBanner />
+          <div className="min-w-0 flex-1">{children}</div>
+        </div>
+      </div>
+    </SessionProvider>
   );
 }

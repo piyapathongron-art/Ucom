@@ -50,7 +50,9 @@ test.describe("Repairs", () => {
     await loginAs(page, "staff");
     await page.goto("/repairs");
     const id = await createJob(page);
+    await page.locator(`[data-testid="repair-part-cost-open-${id}"]`).click();
     await page.locator(`[data-testid="repair-part-cost-input-${id}"]`).fill("180");
+    await page.locator(`[data-testid="repair-part-paid-from-${id}"]`).selectOption("cash");
     await page.locator(`[data-testid="repair-part-cost-save-${id}"]`).click();
     await expect(page.locator(`[data-testid="repair-part-paid-${id}"]`)).toBeVisible({ timeout: 15000 });
     const row = page.locator(`[data-testid="repair-row-${id}"]`);

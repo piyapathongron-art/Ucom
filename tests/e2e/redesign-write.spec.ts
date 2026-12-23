@@ -45,7 +45,7 @@ test("W3 stock drawer: a failed save keeps the draft, then create + edit persist
   await expect(dialog(page).getByLabel("ราคาขาย")).toHaveValue("456");
   // owner cost edit on the row we created (never on real stock)
   await dialog(page).getByTestId(`stock-cost-${id}`).fill("77");
-  await page.getByTestId(`stock-save-cost-${id}`).click();
+  await page.getByTestId(`stock-save-${id}`).click();
   await expect(page.getByText("บันทึกต้นทุนแล้ว")).toBeVisible();
 });
 

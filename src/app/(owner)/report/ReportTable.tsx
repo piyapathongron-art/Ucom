@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, useState, type KeyboardEvent, type ReactNode } from "react";
 import { DayEntries } from "./DayEntries";
 import { bucketOf, drillInto, sumRows, type Grouping, type ReportRow } from "./types";
 
@@ -31,9 +31,16 @@ export function ReportTable({ rows, grouping }: { rows: ReportRow[]; grouping: G
       return next;
     });
 
+  const handleRowKeyDown = (event: KeyboardEvent<HTMLTableRowElement>, bucket: string) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      toggle(bucket);
+    }
+  };
+
   if (rows.length === 0) {
     return (
-      <p data-testid="report-empty" className="text-ink-muted">
+      <p data-testid="report-empty" className="ucom-info">
         ไม่มีข้อมูลในช่วงที่เลือก
       </p>
     );
@@ -59,19 +66,22 @@ export function ReportTable({ rows, grouping }: { rows: ReportRow[]; grouping: G
           <Fragment key={row.bucket}>
             <tr
               data-testid={`report-row-${row.bucket}`}
+              tabIndex={0}
+              aria-expanded={isOpen}
               onClick={() => toggle(row.bucket)}
-              className="cursor-pointer border-b border-border hover:bg-background"
+              onKeyDown={(event) => handleRowKeyDown(event, row.bucket)}
+              className="cursor-pointer border-b border-border-subtle transition-colors hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-border-focus"
             >
-              <td className="px-4 py-2" style={{ paddingLeft: `${depth * 1.5 + 1}rem` }}>
-                <span className="mr-2 inline-block w-3 text-ink-muted">
+              <td className="px-4 py-2 font-medium text-ink" style={{ paddingLeft: `${depth * 1.5 + 1}rem` }}>
+                <span aria-hidden="true" className="mr-2 inline-block w-3 text-ink-muted">
                   {isOpen ? "▾" : "▸"}
                 </span>
-                {row.bucket}
+                <span className="num">{row.bucket}</span>
               </td>
               {MONEY_COLUMNS.map(([label, key]) => (
                 <td
                   key={label}
-                  className={`px-4 py-2 text-right font-mono ${
+                  className={`num px-4 py-2 text-right font-mono ${
                     key !== "net_profit" ? "hidden md:table-cell" : ""
                   } ${row[key] < 0 ? "text-danger" : ""}`}
                 >
@@ -83,8 +93,8 @@ export function ReportTable({ rows, grouping }: { rows: ReportRow[]; grouping: G
               (below ? (
                 renderLevel(row.bucketRows, below, depth + 1)
               ) : (
-                <tr data-testid={`report-detail-${row.bucket}`} className="bg-background">
-                  <td colSpan={COLUMN_COUNT} className="p-0" onClick={(event) => event.stopPropagation()}>
+                <tr data-testid={`report-detail-${row.bucket}`} className="bg-sunken">
+                  <td colSpan={COLUMN_COUNT} className="!p-0" onClick={(event) => event.stopPropagation()}>
                     <DayEntries day={row.bucket} />
                   </td>
                 </tr>
@@ -98,12 +108,12 @@ export function ReportTable({ rows, grouping }: { rows: ReportRow[]; grouping: G
     <div className="ucom-table-wrap">
       <table className="ucom-table whitespace-nowrap">
         <thead>
-          <tr className="border-b border-border">
+          <tr className="border-b border-border-subtle">
             <th className="px-4 py-2 font-medium">ช่วง</th>
             {MONEY_COLUMNS.map(([label, key]) => (
               <th
                 key={label}
-                className={`px-4 py-2 font-medium text-right ${
+                className={`px-4 py-2 text-right font-medium ${
                   key !== "net_profit" ? "hidden md:table-cell" : ""
                 }`}
               >

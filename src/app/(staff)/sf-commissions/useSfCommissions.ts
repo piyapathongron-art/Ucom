@@ -1,6 +1,7 @@
 import { useState } from "react";
+import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
-import { toThaiError } from "@/lib/errors";
+import { toSafeUserError } from "@/lib/errors";
 import { todayInBangkok } from "./utils";
 
 export function useSfCommissions(onSuccess: () => Promise<void>) {
@@ -24,7 +25,7 @@ export function useSfCommissions(onSuccess: () => Promise<void>) {
     if (!recordingId) return;
     setRecordError(null);
     const amountNum = parseFloat(recordAmount);
-    if (isNaN(amountNum) || amountNum < 0) {
+    if (Number.isNaN(amountNum) || amountNum < 0) {
       setRecordError("ยอดต้องไม่ติดลบ");
       return;
     }
@@ -40,15 +41,16 @@ export function useSfCommissions(onSuccess: () => Promise<void>) {
         p_received_on: recordDate,
       });
       if (rpcErr) {
-        setRecordError(toThaiError(rpcErr));
+        setRecordError(toSafeUserError(rpcErr));
         return;
       }
       setRecordingId(null);
       setRecordAmount("");
       setRecordDate(todayInBangkok());
+      toast.success("บันทึกค่าคอมแล้ว");
       await onSuccess();
     } catch (err) {
-      setRecordError(toThaiError(err));
+      setRecordError(toSafeUserError(err));
     } finally {
       setRecordSubmitting(false);
     }
@@ -63,7 +65,7 @@ export function useSfCommissions(onSuccess: () => Promise<void>) {
       return;
     }
     const amountNum = parseFloat(correctAmount);
-    if (isNaN(amountNum) || amountNum < 0) {
+    if (Number.isNaN(amountNum) || amountNum < 0) {
       setCorrectError("ยอดต้องไม่ติดลบ");
       return;
     }
@@ -80,35 +82,44 @@ export function useSfCommissions(onSuccess: () => Promise<void>) {
         p_received_on: correctDate,
       });
       if (rpcErr) {
-        setCorrectError(toThaiError(rpcErr));
+        setCorrectError(toSafeUserError(rpcErr));
         return;
       }
       setCorrectingId(null);
       setCorrectAmount("");
       setCorrectDate(todayInBangkok());
       setCorrectReason("");
+      toast.success("แก้ไขค่าคอมแล้ว");
       await onSuccess();
     } catch (err) {
-      setCorrectError(toThaiError(err));
+      setCorrectError(toSafeUserError(err));
     } finally {
       setCorrectSubmitting(false);
     }
   };
 
   return {
-    recordingId, setRecordingId,
-    recordAmount, setRecordAmount,
-    recordDate, setRecordDate,
+    recordingId,
+    setRecordingId,
+    recordAmount,
+    setRecordAmount,
+    recordDate,
+    setRecordDate,
     recordSubmitting,
-    recordError, setRecordError,
+    recordError,
+    setRecordError,
     handleRecord,
-
-    correctingId, setCorrectingId,
-    correctAmount, setCorrectAmount,
-    correctDate, setCorrectDate,
-    correctReason, setCorrectReason,
+    correctingId,
+    setCorrectingId,
+    correctAmount,
+    setCorrectAmount,
+    correctDate,
+    setCorrectDate,
+    correctReason,
+    setCorrectReason,
     correctSubmitting,
-    correctError, setCorrectError,
+    correctError,
+    setCorrectError,
     handleCorrect,
   };
 }
