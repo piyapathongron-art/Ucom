@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 import { loginAs } from "./repairs-helpers";
+import { e2eEmail, e2ePassword } from "./env";
 
 test.use({ baseURL: "http://localhost:3002" });
 
@@ -33,7 +34,7 @@ async function walletBalance(carrierId: string) {
     const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
     if (!url || !key) throw new Error("Missing Supabase test credentials");
     ownerReader = createClient(url, key);
-    const auth = await ownerReader.auth.signInWithPassword({ email: "admin@ucom.local", password: "123456" });
+    const auth = await ownerReader.auth.signInWithPassword({ email: e2eEmail("admin"), password: e2ePassword("admin") });
     if (auth.error) throw auth.error;
   }
   const result = await ownerReader.from("v_pos_topup_wallet_balance")
