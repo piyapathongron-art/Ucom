@@ -2,15 +2,29 @@
 
 import type { ReactNode } from "react";
 import { Modal } from "./Modal";
+import { Button } from "./ui/Button";
 
 // Yellow confirm = irreversible action (design "States" board). Reversible per-row actions use inline confirm instead.
-export function ConfirmDialog({ open, title, confirmLabel, cancelLabel = "ยกเลิก", isBusy, canConfirm = true, confirmTestId, onConfirm, onClose, children }: {
+export function ConfirmDialog({
+  open,
+  title,
+  confirmLabel,
+  cancelLabel = "ยกเลิก",
+  isBusy,
+  canConfirm = true,
+  tone = "warning",
+  confirmTestId,
+  onConfirm,
+  onClose,
+  children,
+}: {
   open: boolean;
   title: string;
   confirmLabel: string;
   cancelLabel?: string;
   isBusy?: boolean;
   canConfirm?: boolean;
+  tone?: "warning" | "danger";
   confirmTestId?: string;
   onConfirm: () => void;
   onClose: () => void;
@@ -21,10 +35,23 @@ export function ConfirmDialog({ open, title, confirmLabel, cancelLabel = "ยก
       open={open}
       onClose={onClose}
       title={title}
-      footer={<>
-        <button type="button" onClick={onClose} disabled={isBusy} className="ucom-secondary px-5 py-2.5">{cancelLabel}</button>
-        <button type="button" onClick={onConfirm} data-testid={confirmTestId} disabled={isBusy || !canConfirm} className="rounded-full bg-warning px-5 py-2.5 text-[13.5px] font-bold text-on-accent disabled:opacity-50">{confirmLabel}</button>
-      </>}
+      preventBackdropClose={Boolean(isBusy)}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={isBusy}>
+            {cancelLabel}
+          </Button>
+          <Button
+            variant={tone}
+            onClick={onConfirm}
+            data-testid={confirmTestId}
+            isLoading={isBusy}
+            disabled={!canConfirm}
+          >
+            {confirmLabel}
+          </Button>
+        </>
+      }
     >
       {children}
     </Modal>

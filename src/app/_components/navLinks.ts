@@ -6,13 +6,17 @@ const mainLinks: NavLink[] = [
   { href: "/repairs", label: "งานซ่อม", icon: "repair" },
   { href: "/consignments", label: "ฝากขาย & SF+", icon: "consignment" },
   { href: "/topup", label: "เติมเงิน", icon: "topup" },
-  { href: "/cash", label: "เงินสด / นำฝาก", icon: "expense" },
+  { href: "/cash", label: "เงินสด / นำฝาก", icon: "cash" },
 ];
 
 // Owner-only entries: report + ledger sit with the main list, settings sits in the footer group.
 export function buildNavLinks(isOwner: boolean) {
   const main = isOwner
-    ? [...mainLinks, { href: "/report", label: "รายงาน", icon: "report" }, { href: "/expenses", label: "รายรับ–รายจ่าย", icon: "expense" }]
+    ? [
+        ...mainLinks,
+        { href: "/report", label: "รายงาน", icon: "report" },
+        { href: "/expenses", label: "รายรับ–รายจ่าย", icon: "expense" },
+      ]
     : mainLinks;
   const footer: NavLink[] = [{ href: "/close-day", label: "ปิดร้าน", icon: "close" }];
   if (isOwner) footer.push({ href: "/settings", label: "ตั้งค่า", icon: "settings" });

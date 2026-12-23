@@ -26,11 +26,13 @@ export function PageFrame({
       className={`ucom-page w-full space-y-6 p-4 md:p-8 ${className}`}
     >
       <header className="flex flex-wrap items-center justify-between gap-4">
-        <div>
+        <div className="min-w-0">
           <h1 className="text-[26px] font-bold leading-8 tracking-tight text-ink">{title}</h1>
-          {description && <p className="mt-1 max-w-3xl text-[12.5px] text-ink-muted">{description}</p>}
+          {description && (
+            <p className="mt-1 max-w-3xl text-sm leading-5 text-ink-muted">{description}</p>
+          )}
         </div>
-        {actions && <div className="flex items-center gap-2">{actions}</div>}
+        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </header>
       {children}
     </main>
@@ -49,11 +51,13 @@ export function PageSection({
   className?: string;
 }) {
   return (
-    <section className={`ucom-section space-y-4 ${className}`}>
+    <section className={`space-y-4 ${className}`}>
       {(title || description) && (
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
-            {title && <h2 className="text-lg font-semibold tracking-tight text-ink">{title}</h2>}
+            {title && (
+              <h2 className="text-lg font-semibold tracking-tight text-ink">{title}</h2>
+            )}
             {description && <p className="mt-1 text-sm text-ink-muted">{description}</p>}
           </div>
         </div>
