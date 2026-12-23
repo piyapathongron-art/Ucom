@@ -2,9 +2,11 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { safeReturnPath } from "@/lib/safe-return";
 
+const OWNER_ONLY_PREFIXES = ["/report", "/settings", "/expenses"];
+
 // Next.js 16 renamed middleware.ts -> proxy.ts (same mechanism).
-// This refreshes the Supabase session cookie on every request so Server
-// Components always see a valid session without each of them re-checking.
+// Refreshes the Supabase session cookie on every request and enforces Ucom
+// `public.profiles` membership (ADR 0008: auth.users is shared with DailyGold).
 export async function proxy(request: NextRequest) {
   if (["/api/line/webhook", "/api/line/cash-reminder"].includes(request.nextUrl.pathname)) {
     return NextResponse.next();
@@ -47,23 +49,36 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(destination);
   }
 
-  if (user && isLoginPage) {
-    return NextResponse.redirect(new URL(safeReturnPath(request.nextUrl.searchParams.get("next")), request.url));
-  }
-
-  // Owner-only pages live under an unprefixed route group, so we can't tell
-  // them apart from the URL alone — ask the DB. RLS still guards every real
-  // read/write; this redirect is just so staff don't land on a blank owner
-  // page instead of a "not allowed" bounce.
-  const ownerOnlyPrefixes = ["/report", "/settings", "/expenses"];
-  if (user && ownerOnlyPrefixes.some((p) => path.startsWith(p))) {
+  if (user) {
     const { data: profile } = await supabase
       .from("profiles")
       .select("role")
       .eq("id", user.id)
-      .single();
+      .maybeSingle();
 
-    if (profile?.role !== "owner") {
+    const isMember = profile?.role === "owner" || profile?.role === "staff";
+
+    // A user authenticated on the shared Supabase project (e.g. DailyGold) without a Ucom
+    // profile must be rejected on protected routes instead of landing on broken staff views.
+    if (!isMember) {
+      if (isLoginPage || isLiffDepositPage) {
+        return response;
+      }
+      if (path.startsWith("/api/")) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
+      const destination = new URL("/login", request.url);
+      destination.searchParams.set("error", "unauthorized");
+      return NextResponse.redirect(destination);
+    }
+
+    if (isLoginPage) {
+      return NextResponse.redirect(
+        new URL(safeReturnPath(request.nextUrl.searchParams.get("next")), request.url),
+      );
+    }
+
+    if (OWNER_ONLY_PREFIXES.some((prefix) => path.startsWith(prefix)) && profile.role !== "owner") {
       return NextResponse.redirect(new URL("/pos", request.url));
     }
   }

@@ -9,11 +9,37 @@ export const canonicalIntent = (value: unknown): string => {
   if (value && typeof value === "object") return `{${Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([key, item]) => `${JSON.stringify(key)}:${canonicalIntent(item)}`).join(",")}}`;
   return JSON.stringify(value) ?? "null";
 };
+const ALLOWED_ACTIONS = new Set([
+  "open",
+  "handover",
+  "handover_days",
+  "return",
+  "settle",
+  "review",
+  "evidence",
+  "adjust",
+  "correct",
+  "reminder",
+  "rebind_device",
+]);
+
+function redactProofPayload(value: unknown): unknown {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+  const copy: Record<string, unknown> = { ...(value as Record<string, unknown>) };
+  delete copy.deviceToken;
+  if (copy.payload && typeof copy.payload === "object" && !Array.isArray(copy.payload)) {
+    const inner: Record<string, unknown> = { ...(copy.payload as Record<string, unknown>) };
+    delete inner.receiving_token;
+    copy.payload = inner;
+  }
+  return copy;
+}
+
 export function validatesCashProof(proof: unknown, intent: Pick<CashIntent, "id" | "actorId" | "epoch" | "action" | "payload">, result?: unknown): boolean {
   if (!proof || typeof proof !== "object" || Array.isArray(proof)) return false;
   const record = proof as Record<string, unknown>;
   return Boolean(intent.actorId && record.operationId === intent.id && record.actorId === intent.actorId && record.epoch === intent.epoch
-    && record.action === intent.action && canonicalIntent(record.payload) === canonicalIntent(intent.payload)
+    && record.action === intent.action && canonicalIntent(redactProofPayload(record.payload)) === canonicalIntent(redactProofPayload(intent.payload))
     && (result === undefined || canonicalIntent(record.result) === canonicalIntent(result)));
 }
 export function parseCashIntent(raw: string | null, key: string): CashIntent | null {
@@ -23,7 +49,7 @@ export function parseCashIntent(raw: string | null, key: string): CashIntent | n
     if (!value || value.storageVersion !== 2 || value.status !== "unresolved" || typeof value.id !== "string" || !uuid.test(value.id)
       || key !== CASH_OPERATION_KEY + value.id || (value.actorId !== null && typeof value.actorId !== "string")
       || (value.actorId !== null && !uuid.test(value.actorId)) || (value.epoch !== null && !uuid.test(value.epoch))
-      || !["open", "handover", "handover_days", "return", "settle", "review", "evidence", "adjust", "correct", "reminder"].includes(value.action)
+      || !ALLOWED_ACTIONS.has(value.action)
       || !value.payload || typeof value.payload !== "object" || Array.isArray(value.payload)) return null;
     return value;
   } catch { return null; }

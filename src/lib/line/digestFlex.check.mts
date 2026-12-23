@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { digestFlex, type DigestData } from "./digestFlex.ts";
+import { buildDigestSections, clampAltText, digestFlex, type DigestData } from "./digestFlex.ts";
 
 const sheet: DigestData = {
   date: "2026-09-28", closedBy: "พนักงาน", closedAt: "2026-09-28T13:14:00Z", createdAt: "2026-09-28T13:14:00Z",
@@ -68,4 +68,10 @@ assert.doesNotMatch(JSON.stringify(digestFlex({ ...sheet, receipts: { cash: 0, t
 const stockOnly = JSON.stringify(digestFlex({ ...sheet, sims: [{ carrier: "AIS", sold: 0, free: 0, stockLeft: 2, amount: 0 }], devices: [], topups: [], salesLines: [], cashOutLines: [] }, "https://pos.example.com").contents);
 assert.match(stockOnly, /"text":"0 · 0 · 2"/);
 assert.equal((stockOnly.match(/"text":"รวม"/g) ?? []).length, 0);
+assert.equal(clampAltText("สั้น", 400), "สั้น");
+assert.equal(clampAltText("ก".repeat(500), 400).length, 400);
+assert.ok(clampAltText("ก".repeat(500), 400).endsWith("…"));
+const customSections = JSON.stringify(buildDigestSections(sheet, { cashOutTitle: "รายจ่ายเงินสดวันนี้ (ทุกกอง)" }));
+assert.match(customSections, /รายจ่ายเงินสดวันนี้ \(ทุกกอง\)/);
+assert.doesNotMatch(customSections, /เงินออกจากลิ้นชัก/);
 console.log("digestFlex.check ok");

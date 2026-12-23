@@ -1,5 +1,5 @@
 import type { CashSnapshot } from "@/lib/cash/types";
-import { digestFlex } from "./digestFlex.ts";
+import { buildDigestSections, clampAltText } from "./digestFlex.ts";
 
 export type DepositSnapshot = CashSnapshot & {
   selectedLines?: { key: string; receiptDay: string | null; kind: string; amount: string }[];
@@ -21,16 +21,20 @@ function selectedRange(lines: NonNullable<DepositSnapshot["selectedLines"]>) {
 export function cashFlex(snapshot: DepositSnapshot, appUrl: string, title = "เงินสดร้าน", isResend = false, part?: { index: number; total: number; range: string }) {
   const row = (label: string, value: string) => ({ type: "text", text: `${label}: ${value} บาท`, size: "sm", wrap: true });
   const asOf = new Date(snapshot.asOf).toLocaleString("th-TH", { timeZone: "Asia/Bangkok" });
-  const originalSections = snapshot.daily ? digestFlex(snapshot.daily, appUrl, isResend).contents.body.contents.slice(3, -1) : [];
-  const dailySections = JSON.parse(JSON.stringify(originalSections).replaceAll('"เงินออกจากลิ้นชัก"', '"รายจ่ายเงินสดวันนี้ (ทุกกอง)"')) as typeof originalSections;
+  const dailySections = snapshot.daily
+    ? buildDigestSections(snapshot.daily, { cashOutTitle: "รายจ่ายเงินสดวันนี้ (ทุกกอง)" })
+    : [];
   return {
-    altText: `${title} · เงินเก๊ะ ${snapshot.drawer} · เงินรอฝาก ${snapshot.pending}`,
+    altText: clampAltText(`${title} · เงินเก๊ะ ${snapshot.drawer} · เงินรอฝาก ${snapshot.pending}`),
     contents: {
       type: "bubble", body: { type: "box", layout: "vertical", spacing: "md", contents: [
         { type: "text", text: `${title}${isResend ? " (ส่งซ้ำ)" : ""}`, weight: "bold", size: "lg", wrap: true },
         { type: "text", text: `ข้อมูล ณ ${asOf}`, size: "xs", wrap: true },
         ...(part && part.total > 1 ? [{ type: "text", text: `ส่วน ${part.index}/${part.total}`, size: "xs", wrap: true }] : []),
         ...(snapshot.state ? [{ type: "text", text: reviewStates[snapshot.state] ?? snapshot.state, size: "sm", wrap: true }] : []),
+        ...(snapshot.event === "rebind_device" ? [
+          { type: "text", text: `ดำเนินการโดย: ${snapshot.reporterName ?? "เจ้าของร้าน"}`, size: "sm", wrap: true },
+        ] : []),
         ...(snapshot.selectedLines ? [
           { type: "text", text: `ผู้แจ้ง: ${snapshot.reporterName ?? snapshot.reporter ?? "—"} · ผู้นำฝาก: ${snapshot.custodian ?? "—"}`, size: "sm", wrap: true },
           { type: "text", text: "เงินที่เลือกจากวันที่ (รวมเศษเข้าเก๊ะ)", size: "sm", weight: "bold", wrap: true },

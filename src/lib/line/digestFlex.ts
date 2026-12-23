@@ -24,10 +24,16 @@ const INK = "#0F172A";
 const MUTED = "#64748B";
 const FAINT = "#94A3B8";
 const MAX_ROWS = 10;
+const LINE_ALT_TEXT_MAX = 400;
 
 const money = (amount: number) => amount.toLocaleString("th-TH", { maximumFractionDigits: 2 });
 const sum = (items: { amount: number }[]) => items.reduce((total, item) => total + item.amount, 0);
 const hint = (text: string, color = FAINT): Span => ({ text: ` ${text}`, color, size: "xs" });
+
+export function clampAltText(text: string, maxLength = LINE_ALT_TEXT_MAX): string {
+  if (text.length <= maxLength) return text;
+  return `${text.slice(0, Math.max(0, maxLength - 1))}…`;
+}
 
 function row(label: Span[] | string, value: string, { labelColor = INK, isBold = false, valueSize = "sm", valueColor = INK } = {}) {
   const spans = typeof label === "string" ? [{ text: label }] : label;
@@ -76,31 +82,16 @@ function badgeBox(text: string, isEdit: boolean) {
   };
 }
 
-export function digestFlex(data: DigestData, appUrl: string, isResend = false) {
-  const date = dateLabel(data.date);
-  const closeTime = new Intl.DateTimeFormat("th-TH", { timeZone: "Asia/Bangkok", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(data.closedAt));
-  const difference = data.countedCash - data.toSend;
-  const differenceText = difference === 0 ? "ตรง" : `${difference < 0 ? "ขาด" : "เกิน"} ฿${money(Math.abs(difference))}`;
-  const differenceColor = difference < 0 ? "#DC2626" : difference > 0 ? "#B45309" : "#15803D";
-  const isEdit = !isResend && new Date(data.closedAt).getTime() > new Date(data.createdAt).getTime();
-  const badge = isResend ? "ส่งซ้ำ" : isEdit ? "แก้ไข" : null;
-  const url = new URL("/close-day", appUrl);
-  url.searchParams.set("date", data.date);
+// Reusable detail sections shared between legacy close-day digest cards and two-fund closing cards.
+export function buildDigestSections(
+  data: DigestData,
+  options: { cashOutTitle?: string } = {},
+) {
   const { cash, transfer, thaiChuaiThai } = data.receipts;
   const cashIncome = data.cashIncome ?? 0;
+  const cashOutTitle = options.cashOutTitle ?? "เงินออกจากลิ้นชัก";
 
-  const body = [
-    { type: "box", layout: "horizontal", spacing: "sm", contents: [
-      { type: "text", text: `ปิดร้าน ${date.full}`, size: "lg", weight: "bold", color: INK, flex: 1, wrap: true },
-      ...(badge ? [badgeBox(badge, isEdit)] : []),
-    ] },
-    { type: "text", text: `ปิดโดย ${data.closedBy} · ${closeTime}`, size: "xs", color: MUTED },
-    { type: "box", layout: "vertical", margin: "lg", paddingAll: "12px", cornerRadius: "8px", backgroundColor: "#F1F5F9", spacing: "xs", contents: [
-      row("ยอดขายรวม (ทุกบิล)", `฿${money(data.salesTotal)}`, { labelColor: MUTED, valueColor: INK }),
-      row("ยอดที่ต้องส่ง (เงินสด)", `฿${money(data.toSend)}`, { labelColor: MUTED, valueSize: "lg", isBold: true }),
-      row("นับได้จริง", `฿${money(data.countedCash)}`, { labelColor: MUTED }),
-      row("เงินเกิน/ขาด", differenceText, { labelColor: MUTED, valueColor: differenceColor }),
-    ] },
+  return [
     ...section("รายการขาย", `${data.salesLines.length} รายการ`, data.salesLines.map((item) => ({
       label: [{ text: item.name }, ...(item.isRepair ? [hint("ซ่อม")] : [])], value: money(item.amount), amount: item.amount,
     }))),
@@ -120,16 +111,43 @@ export function digestFlex(data: DigestData, appUrl: string, isResend = false) {
       { label: [{ text: "ไทยช่วยไทย" }], value: money(thaiChuaiThai), amount: thaiChuaiThai },
       ...(cashIncome ? [{ label: [{ text: "รายรับนอกบิล (เงินสด)" }], value: money(cashIncome), amount: cashIncome }] : []),
     ] : [], { hasTotal: false, isSorted: false, labelColor: MUTED }),
-    ...section("เงินออกจากลิ้นชัก", "", data.cashOutLines.map((item) => ({ label: [{ text: item.label }], value: money(item.amount), amount: item.amount }))),
+    ...section(cashOutTitle, "", data.cashOutLines.map((item) => ({ label: [{ text: item.label }], value: money(item.amount), amount: item.amount }))),
     { type: "separator", margin: "lg" },
     { type: "text", text: `งานซ่อมเสร็จ ${data.repairsClosed} งาน · ปล่อย SF+ ${data.sfReleased} เครื่อง`, size: "xs", color: MUTED, margin: "lg" },
+  ];
+}
+
+export function digestFlex(data: DigestData, appUrl: string, isResend = false) {
+  const date = dateLabel(data.date);
+  const closeTime = new Intl.DateTimeFormat("th-TH", { timeZone: "Asia/Bangkok", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(data.closedAt));
+  const difference = data.countedCash - data.toSend;
+  const differenceText = difference === 0 ? "ตรง" : `${difference < 0 ? "ขาด" : "เกิน"} ฿${money(Math.abs(difference))}`;
+  const differenceColor = difference < 0 ? "#DC2626" : difference > 0 ? "#B45309" : "#15803D";
+  const isEdit = !isResend && new Date(data.closedAt).getTime() > new Date(data.createdAt).getTime();
+  const badge = isResend ? "ส่งซ้ำ" : isEdit ? "แก้ไข" : null;
+  const url = new URL("/close-day", appUrl);
+  url.searchParams.set("date", data.date);
+
+  const body = [
+    { type: "box", layout: "horizontal", spacing: "sm", contents: [
+      { type: "text", text: `ปิดร้าน ${date.full}`, size: "lg", weight: "bold", color: INK, flex: 1, wrap: true },
+      ...(badge ? [badgeBox(badge, isEdit)] : []),
+    ] },
+    { type: "text", text: `ปิดโดย ${data.closedBy} · ${closeTime}`, size: "xs", color: MUTED },
+    { type: "box", layout: "vertical", margin: "lg", paddingAll: "12px", cornerRadius: "8px", backgroundColor: "#F1F5F9", spacing: "xs", contents: [
+      row("ยอดขายรวม (ทุกบิล)", `฿${money(data.salesTotal)}`, { labelColor: MUTED, valueColor: INK }),
+      row("ยอดที่ต้องส่ง (เงินสด)", `฿${money(data.toSend)}`, { labelColor: MUTED, valueSize: "lg", isBold: true }),
+      row("นับได้จริง", `฿${money(data.countedCash)}`, { labelColor: MUTED }),
+      row("เงินเกิน/ขาด", differenceText, { labelColor: MUTED, valueColor: differenceColor }),
+    ] },
+    ...buildDigestSections(data),
     { type: "box", layout: "vertical", margin: "lg", paddingAll: "10px", cornerRadius: "8px", borderWidth: "1px", borderColor: "#CBD5E1",
       action: { type: "uri", label: "เปิดหน้าปิดร้าน", uri: url.toString() },
       contents: [{ type: "text", text: "เปิดหน้าปิดร้าน", size: "sm", color: "#2563EB", align: "center" }] },
   ];
 
   return {
-    altText: `ปิดร้าน ${date.short} · ขาย ฿${money(data.salesTotal)} · ส่ง ฿${money(data.toSend)} · ${differenceText}`,
+    altText: clampAltText(`ปิดร้าน ${date.short} · ขาย ฿${money(data.salesTotal)} · ส่ง ฿${money(data.toSend)} · ${differenceText}`),
     contents: { type: "bubble", size: "mega", body: { type: "box", layout: "vertical", contents: body } },
   };
 }

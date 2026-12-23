@@ -30,6 +30,22 @@ const entityId = "30000000-0000-4000-8000-000000000001";
 const result = { id: entityId, snapshot: { eventOperationId: id } };
 const proof = { operationId: id, actorId, epoch: id, action: "settle", payload, result };
 assert.equal(validatesCashProof(proof, bound, result), true, "settlement entity UUID differs from operation UUID");
+// Redacted deviceToken on server-stored operation payload still validates proof for open / rebind_device.
+const rebindIntent = {
+  ...bound,
+  action: "rebind_device",
+  payload: { deviceId: entityId, deviceToken: "a".repeat(64), reason: "เปลี่ยนเครื่อง POS ใหม่", confirmNoPendingBills: true },
+};
+assert.notEqual(parseCashIntent(JSON.stringify(rebindIntent), CASH_OPERATION_KEY + id), null, "rebind_device is an allowed cash action");
+const redactedProof = {
+  operationId: id,
+  actorId,
+  epoch: id,
+  action: "rebind_device",
+  payload: { deviceId: entityId, reason: "เปลี่ยนเครื่อง POS ใหม่", confirmNoPendingBills: true },
+  result,
+};
+assert.equal(validatesCashProof(redactedProof, rebindIntent, result), true, "redacted deviceToken proof matches client intent");
 assert.equal(validatesCashProof({ ...proof, actorId: entityId }, bound, result), false);
 assert.equal(validatesCashProof({ ...proof, operationId: entityId }, bound, result), false);
 assert.equal(validatesCashProof(proof, bound, { ...result, id }), false, "mismatched server result cannot clear intent");

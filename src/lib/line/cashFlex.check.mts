@@ -29,4 +29,7 @@ for (const label of ["รายการขาย", "เครื่องทด
 for (const oldLabel of ["ยอดที่ต้องส่ง (เงินสด)", "นับได้จริง", "เงินออกจากลิ้นชัก"]) assert.ok(!closeMessage.includes(oldLabel), oldLabel);
 assert.ok(JSON.stringify(cashFlex({ ...snapshot, drawerVariance: "-20.00", note: "ทอนเกินให้ลูกค้า" }, "https://ucom.example", "ปิดร้าน")).includes("หมายเหตุ: ทอนเกินให้ลูกค้า"));
 assert.ok(!JSON.stringify(cashFlex(snapshot, "https://ucom.example", "ปิดร้าน")).includes("หมายเหตุ:"));
+const longTitleMessage = cashFlex(snapshot, "https://ucom.example", "ก".repeat(500));
+assert.ok(longTitleMessage.altText.length <= 400, "cashFlex altText must be clamped to <= 400 chars");
+assert.ok(longTitleMessage.altText.endsWith("…"));
 console.log("cash LINE snapshot and safe login destination checks passed");

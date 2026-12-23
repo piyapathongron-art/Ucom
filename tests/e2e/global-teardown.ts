@@ -21,9 +21,17 @@ async function globalTeardown(): Promise<void> {
   // bypasses RLS with the service role instead of weakening that policy for production.
   const supabaseAdmin = createClient(url, serviceRoleKey);
 
+  const adminEmail = process.env.E2E_ADMIN_EMAIL;
+  const adminPassword = process.env.E2E_ADMIN_PASSWORD;
+  if (!adminEmail || !adminPassword) {
+    throw new Error(
+      "Missing E2E_ADMIN_EMAIL or E2E_ADMIN_PASSWORD in environment / .env.local — refusing to run teardown without explicit test credentials",
+    );
+  }
+
   const { error: authError } = await supabase.auth.signInWithPassword({
-    email: "admin@ucom.local",
-    password: "123456",
+    email: adminEmail,
+    password: adminPassword,
   });
 
   if (authError) {
