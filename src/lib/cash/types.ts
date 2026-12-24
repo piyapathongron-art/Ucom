@@ -3,6 +3,20 @@ import type { Json } from "@/lib/types/database";
 
 export type CashFund = "drawer" | "pending";
 export type CashPaymentFund = CashFund | "transfer";
+export type CashStaffMember = { id: string; displayName: string; role?: "owner" | "staff" };
+export type CashMeta = {
+  enabled: boolean;
+  epoch: string | null;
+  version: number;
+  isReceivingPaused: boolean;
+  ackVersion: number | null;
+  receivingDevice: string | null;
+  pendingBalance: string;
+  drawerBalance: string;
+  availableBalance?: string;
+  reservedBalance?: string;
+  asOf?: string;
+};
 export type CashDayLine = { key: string; receiptDay: string | null; kind: "date" | "opening" | "reconciliation"; available: string; reserved: string };
 export type CashSelectedLine = { key: string; receiptDay: string | null; kind: CashDayLine["kind"]; amount: string };
 export type CashDayPage = { epoch: string; version: number; asOf: string; available: string; reserved: string; pending: string; lines: CashDayLine[]; nextCursor: Json | null };
@@ -17,6 +31,11 @@ export type CashSnapshot = {
 };
 export type CashHandover = {
   id: string; amount: string; custodian: string;
+  custodianId?: string | null;
+  custodianName?: string;
+  reporterId?: string;
+  reporterName?: string | null;
+  canSettle?: boolean;
   state: "handed_over" | "reported" | "confirmed" | "disputed" | "returned";
   createdAt: string; bank: string | null; drawer: string | null; returned: string | null;
   depositedAt: string | null; evidencePath: string | null; reviewNote: string | null;
@@ -38,6 +57,7 @@ export type CashStatus = {
   dayAllocationsEnabled?: boolean;
   activationReady: boolean;
   openedAt: string | null;
+  staffMembers?: CashStaffMember[];
   reminder?: { enabled: boolean; weekday: number; time: string; minimum: string; overdueHours: number };
   handovers: CashHandover[]; closings: CashSnapshot[]; movements: CashMovement[];
   sources?: CashSource[];

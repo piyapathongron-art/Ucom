@@ -70,8 +70,16 @@ export function ReportTable({ rows, grouping }: { rows: ReportRow[]; grouping: G
           <Fragment key={row.bucket}>
             <tr
               data-testid={`report-row-${row.bucket}`}
+              tabIndex={0}
+              aria-expanded={isOpen}
               onClick={() => toggle(row.bucket)}
-              className={`cursor-pointer ${isOpen && !below ? "bg-accent" : "hover:bg-muted"}`}
+              onKeyDown={(event) => {
+                if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
+                  event.preventDefault();
+                  toggle(row.bucket);
+                }
+              }}
+              className={`cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary ${isOpen && !below ? "bg-accent" : "hover:bg-muted"}`}
             >
               <td className="py-2" style={{ paddingLeft: `${depth * 1.25 + 1}rem` }}>
                 <button

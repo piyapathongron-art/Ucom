@@ -41,7 +41,7 @@ export default function CloseDayPage() {
 
       {d.error && (
         <div data-testid="close-day-error">
-          <ErrorPanel message={d.error} onRetry={() => { d.setIsLoading(true); void d.refetch(); }} />
+          <ErrorPanel message={d.error} onRetry={() => { d.setIsLoading(true); d.refetch(); }} />
         </div>
       )}
 
@@ -90,7 +90,7 @@ export default function CloseDayPage() {
               page={d.incomePage}
               pageSize={d.incomePageSize}
               total={d.incomeTotal}
-              isLoading={d.isLoading}
+              isLoading={d.incomeLoading}
               onPageChange={d.setIncomePage}
               onPageSizeChange={d.setIncomePageSize}
             />
@@ -108,7 +108,7 @@ export default function CloseDayPage() {
               page={d.expensePage}
               pageSize={d.expensePageSize}
               total={d.expenseTotal}
-              isLoading={d.isLoading}
+              isLoading={d.expensesLoading}
               onPageChange={d.setExpensePage}
               onPageSizeChange={d.setExpensePageSize}
             />
@@ -137,7 +137,7 @@ export default function CloseDayPage() {
               page={d.billPage}
               pageSize={d.billPageSize}
               total={d.billTotal}
-              isLoading={d.isLoading}
+              isLoading={d.billsLoading}
               onPageChange={d.setBillPage}
               onPageSizeChange={d.setBillPageSize}
             />
@@ -147,7 +147,7 @@ export default function CloseDayPage() {
               page={d.itemPage}
               pageSize={d.itemPageSize}
               total={d.itemTotal}
-              isLoading={d.isLoading}
+              isLoading={d.itemsLoading}
               onPageChange={d.setItemPage}
               onPageSizeChange={d.setItemPageSize}
             />

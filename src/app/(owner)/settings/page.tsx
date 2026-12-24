@@ -3,6 +3,7 @@
 import { toast } from "sonner";
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { toSafeUserError } from "@/lib/errors";
 import { todayInBangkok } from "../report/types";
 import { PageFrame } from "@/app/_components/PageFrame";
 import { Button } from "@/components/ui/button";
@@ -14,19 +15,14 @@ const ROLE_LABEL: Record<string, string> = {
   staff: "พนักงาน",
 };
 
+const LAST_BACKUP_KEY = "ucom-last-backup-at";
+
 const EXPORT_TABLES = [
-  "categories",
-  "products",
-  "device_units",
-  "sf_orders",
-  "sales",
-  "sale_items",
-  "repair_jobs",
-  "expenses",
-  "topup_carriers",
-  "topup_wallet_entries",
-  "topup_wallet_openings",
-  "profiles",
+  ["categories", "id"], ["products", "id"], ["device_units", "id"], ["sf_orders", "id"],
+  ["sales", "id"], ["sale_items", "id"], ["repair_jobs", "id"], ["expenses", "id"],
+  ["shop_income", "id"], ["day_closings", "id"], ["sf_commission_receipts", "id"],
+  ["consignments", "id"], ["topup_carriers", "id"], ["topup_wallet_entries", "id"],
+  ["topup_wallet_openings", "carrier_id"], ["profiles", "id"],
 ] as const;
 
 interface TableSummary {
@@ -36,11 +32,29 @@ interface TableSummary {
 
 type Carrier = Pick<Tables<"topup_carriers">, "id" | "name" | "commission_rate">;
 
+type BackupSnapshot = {
+  exportedAt?: string;
+  exported_at?: string;
+  version?: number;
+  tables?: Record<string, unknown[]>;
+};
+
+function formatBackupTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return new Intl.DateTimeFormat("th-TH", {
+    timeZone: "Asia/Bangkok",
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(date);
+}
+
 export default function SettingsPage() {
   const supabase = createClient();
   const [isExporting, setIsExporting] = useState(false);
   const [summary, setSummary] = useState<TableSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [lastBackupAt, setLastBackupAt] = useState<string | null>(null);
   const [profile, setProfile] = useState<{ display_name: string; role: string } | null>(null);
   const [carriers, setCarriers] = useState<Carrier[]>([]);
   const [rates, setRates] = useState<Record<string, string>>({});
@@ -48,17 +62,28 @@ export default function SettingsPage() {
   const [savingCarrier, setSavingCarrier] = useState<string | null>(null);
 
   useEffect(() => {
+    let isCurrent = true;
+    Promise.resolve().then(() => {
+      if (!isCurrent) return;
+      try {
+        const saved = localStorage.getItem(LAST_BACKUP_KEY);
+        if (saved) setLastBackupAt(saved);
+      } catch {
+        // Ignore storage errors (private browsing / disabled storage).
+      }
+    });
     supabase.auth.getUser().then(({ data: { user } }) => {
-      if (!user) return;
+      if (!user || !isCurrent) return;
       supabase
         .from("profiles")
         .select("display_name, role")
         .eq("id", user.id)
         .single()
-        .then(({ data }) => setProfile(data));
+        .then(({ data }) => { if (isCurrent) setProfile(data); });
     });
     supabase.from("topup_carriers").select("id, name, commission_rate").order("name")
       .then(({ data, error: loadError }) => {
+        if (!isCurrent) return;
         if (loadError) {
           setRateError("โหลดอัตราค่าคอมมิชชันไม่สำเร็จ");
           return;
@@ -68,6 +93,7 @@ export default function SettingsPage() {
           carrier.id, (carrier.commission_rate * 100).toFixed(2),
         ])));
       });
+    return () => { isCurrent = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -103,36 +129,44 @@ export default function SettingsPage() {
     setSummary(null);
 
     try {
-      const tablesData: Record<string, unknown[]> = {};
+      let payload: BackupSnapshot | null = null;
       const summaryList: TableSummary[] = [];
 
-      for (const table of EXPORT_TABLES) {
-        const rows: unknown[] = [];
-        const PAGE = 1000;
-        for (let from = 0; ; from += PAGE) {
-          const { data, error: fetchError } = await supabase
-            .from(table)
-            .select("*")
-            .range(from, from + PAGE - 1);
-
-          if (fetchError) {
-            throw new Error(`${table}: ${fetchError.message}`);
-          }
-
-          rows.push(...(data ?? []));
-          if ((data?.length ?? 0) < PAGE) {
-            break;
+      const rpcRes = await supabase.rpc("rpc_export_backup");
+      if (!rpcRes.error && rpcRes.data && typeof rpcRes.data === "object" && !Array.isArray(rpcRes.data)) {
+        const snapshot = rpcRes.data as BackupSnapshot;
+        if (snapshot.tables && typeof snapshot.tables === "object") {
+          payload = snapshot;
+          for (const [table, rows] of Object.entries(snapshot.tables)) {
+            summaryList.push({ table, count: Array.isArray(rows) ? rows.length : 0 });
           }
         }
-
-        tablesData[table] = rows;
-        summaryList.push({ table, count: rows.length });
+      } else if (rpcRes.error && rpcRes.error.code !== "PGRST202") {
+        throw rpcRes.error;
       }
 
-      const payload = {
-        exported_at: new Date().toISOString(),
-        tables: tablesData,
-      };
+      if (!payload) {
+        // Graceful fallback before DB migration (PGRST202): ordered pagination prevents row drift > 1,000 rows.
+        const tablesData: Record<string, unknown[]> = {};
+        const PAGE = 1000;
+        for (const [table, orderBy] of EXPORT_TABLES) {
+          const rows: unknown[] = [];
+          for (let from = 0; ; from += PAGE) {
+            const { data, error: fetchError } = await supabase
+              .from(table)
+              .select("*")
+              .order(orderBy)
+              .range(from, from + PAGE - 1);
+
+            if (fetchError) throw fetchError;
+            rows.push(...(data ?? []));
+            if ((data?.length ?? 0) < PAGE) break;
+          }
+          tablesData[table] = rows;
+          summaryList.push({ table, count: rows.length });
+        }
+        payload = { exported_at: new Date().toISOString(), tables: tablesData };
+      }
 
       const json = JSON.stringify(payload, null, 2);
       const blob = new Blob([json], { type: "application/json" });
@@ -145,10 +179,16 @@ export default function SettingsPage() {
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
 
+      const exportedAt = new Date().toISOString();
+      setLastBackupAt(exportedAt);
+      try {
+        localStorage.setItem(LAST_BACKUP_KEY, exportedAt);
+      } catch {
+        // Ignore storage write failure.
+      }
       setSummary(summaryList);
     } catch (err) {
-      console.error("Export backup failed:", err);
-      setError("เกิดข้อผิดพลาดในการส่งออกข้อมูลสำรอง");
+      setError(toSafeUserError(err, "เกิดข้อผิดพลาดในการส่งออกข้อมูลสำรอง"));
     } finally {
       setIsExporting(false);
     }
@@ -208,6 +248,11 @@ export default function SettingsPage() {
                 ส่งออกข้อมูลการขาย สต๊อก และรายงานทั้งหมดเป็นไฟล์เดียว ใช้แทนระบบสำรองข้อมูลอัตโนมัติ
                 ควรกดทุกครั้งหลังปิดร้าน
               </p>
+              {lastBackupAt && (
+                <p data-testid="last-backup-at" className="mt-1.5 text-xs font-medium text-muted-foreground tabular-nums">
+                  สำรองล่าสุด: {formatBackupTime(lastBackupAt)}
+                </p>
+              )}
             </div>
             <Button
               type="button"

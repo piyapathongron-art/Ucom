@@ -10,17 +10,22 @@ import Link from "next/link";
 // and a second copy here would make every test ID ambiguous.
 export function RepairRowCard({
   row,
+  cashActive,
+  cashReady,
   onSetStatus,
   onSetPartCost,
   onCloseJob,
+  onReload,
 }: {
   row: RepairRow;
+  cashActive: boolean;
+  cashReady: boolean;
   onSetStatus: (id: string, status: string) => Promise<void>;
   onSetPartCost: (id: string, cost: string, paidFrom: PartPaidFrom) => Promise<boolean>;
   onCloseJob: (id: string, payload: CloseJobPayload) => Promise<boolean>;
+  onReload: () => void;
 }) {
   const {
-    cash,
     partCostDraft,
     setPartCostDraft,
     partPaidFrom,
@@ -31,6 +36,8 @@ export function RepairRowCard({
     setShowAbandonConfirm,
     showCloseDialog,
     setShowCloseDialog,
+    showEditDialog,
+    setShowEditDialog,
     savingPartCost,
     canSavePartCost,
     settingStatus,
@@ -40,7 +47,7 @@ export function RepairRowCard({
     prevStep,
     handleSetStatus,
     handleSavePartCost,
-  } = useRepairRowActions({ row, onSetStatus, onSetPartCost });
+  } = useRepairRowActions({ row, cashActive, cashReady, onSetStatus, onSetPartCost });
 
   return (
     <article className="space-y-3 rounded-xl bg-card p-4 shadow-card">
@@ -48,7 +55,18 @@ export function RepairRowCard({
         <div className="min-w-0">
           <div className="font-semibold">{row.customer_name}</div>
           <div className="text-sm text-muted-foreground tabular-nums">
-            {row.customer_phone ? `${row.customer_phone} · ` : ""}รับ {receivedAtStr}
+            {row.customer_phone && (
+              <>
+                <a
+                  href={`tel:${row.customer_phone.replace(/[^\d+]/g, "")}`}
+                  className="text-primary underline underline-offset-2 hover:text-primary/80"
+                >
+                  {row.customer_phone}
+                </a>
+                {" · "}
+              </>
+            )}
+            รับ {receivedAtStr}
           </div>
         </div>
         <span className={`inline-flex shrink-0 items-center rounded-full px-3 py-1 text-sm font-semibold ${REPAIR_STATUS_BADGE[row.status]}`}>
@@ -101,7 +119,7 @@ export function RepairRowCard({
               <span className="text-sm text-muted-foreground tabular-nums">
                 {new Date(row.part_paid_at).toLocaleDateString("th-TH", { dateStyle: "short" })}
               </span>
-              {cash.isActive ? <Link href="/cash" className={TEXT_LINK}>ให้เจ้าของแก้ไขพร้อมเหตุผล</Link> : <button
+              {cashActive ? <Link href="/cash" className={TEXT_LINK}>ให้เจ้าของแก้ไขพร้อมเหตุผล</Link> : <button
                 type="button"
                 onClick={() => setIsEditingPartCost(true)}
                 className={TEXT_LINK}
@@ -124,7 +142,7 @@ export function RepairRowCard({
               />
               <select aria-label="จ่ายค่าอะไหล่จาก" value={partPaidFrom} onChange={(e) => setPartPaidFrom(e.target.value as PartPaidFrom | "")} className="ucom-field min-w-0 px-3 text-sm">
                 <option value="">วิธีจ่าย</option>
-                {cash.isActive ? <><option value="drawer">เงินเก๊ะ</option><option value="pending">เงินรอฝาก</option></> : <option value="cash">เงินสด</option>}
+                {cashActive ? <><option value="drawer">เงินเก๊ะ</option><option value="pending">เงินรอฝาก</option></> : <option value="cash">เงินสด</option>}
                 <option value="transfer">โอน</option>
               </select>
               <button
@@ -153,13 +171,20 @@ export function RepairRowCard({
       )}
 
       {isInSteps && (
-        <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
           <button
             type="button"
             onClick={() => setShowCloseDialog(!showCloseDialog)}
             className="ucom-primary flex-1 px-4"
           >
             ปิดงาน/ออกบิล
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowEditDialog(true)}
+            className="ucom-secondary px-4"
+          >
+            แก้ไขข้อมูลงาน
           </button>
           <button
             type="button"
@@ -175,10 +200,13 @@ export function RepairRowCard({
         row={row}
         showClose={showCloseDialog}
         showAbandon={showAbandonConfirm}
+        showEdit={showEditDialog}
         onCloseClose={() => setShowCloseDialog(false)}
         onCloseAbandon={() => setShowAbandonConfirm(false)}
+        onCloseEdit={() => setShowEditDialog(false)}
         onCloseJob={onCloseJob}
         onAbandon={() => handleSetStatus("abandoned")}
+        onEdited={onReload}
       />
     </article>
   );

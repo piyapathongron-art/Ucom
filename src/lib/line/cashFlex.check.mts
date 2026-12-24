@@ -29,4 +29,10 @@ for (const label of ["รายการขาย", "เครื่องทด
 for (const oldLabel of ["ยอดที่ต้องส่ง (เงินสด)", "นับได้จริง", "เงินออกจากลิ้นชัก"]) assert.ok(!closeMessage.includes(oldLabel), oldLabel);
 assert.ok(JSON.stringify(cashFlex({ ...snapshot, drawerVariance: "-20.00", note: "ทอนเกินให้ลูกค้า" }, "https://ucom.example", "ปิดร้าน")).includes("หมายเหตุ: ทอนเกินให้ลูกค้า"));
 assert.ok(!JSON.stringify(cashFlex(snapshot, "https://ucom.example", "ปิดร้าน")).includes("หมายเหตุ:"));
+const rebindFlex = cashFlex({ ...snapshot, event: "rebind_device", reporterName: "เจ้าของร้าน", note: "เปลี่ยนเครื่อง POS" }, "https://ucom.example");
+assert.ok(rebindFlex.altText.startsWith("เปลี่ยนเครื่องรับเงินหลัก"));
+assert.ok(JSON.stringify(rebindFlex).includes("ดำเนินการโดย: เจ้าของร้าน"));
+assert.ok(JSON.stringify(rebindFlex).includes("เปลี่ยนเครื่อง POS"));
+const longAlt = cashFlex(snapshot, "https://ucom.example", "ก".repeat(500));
+assert.ok(longAlt.altText.length <= 400);
 console.log("cash LINE snapshot and safe login destination checks passed");

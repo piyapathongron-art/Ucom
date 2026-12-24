@@ -128,8 +128,10 @@ export function digestFlex(data: DigestData, appUrl: string, isResend = false) {
       contents: [{ type: "text", text: "เปิดหน้าปิดร้าน", size: "sm", color: "#2563EB", align: "center" }] },
   ];
 
+  const rawAltText = `ปิดร้าน ${date.short} · ขาย ฿${money(data.salesTotal)} · ส่ง ฿${money(data.toSend)} · ${differenceText}`;
+  const altText = rawAltText.length <= 400 ? rawAltText : `${rawAltText.slice(0, 399)}…`;
   return {
-    altText: `ปิดร้าน ${date.short} · ขาย ฿${money(data.salesTotal)} · ส่ง ฿${money(data.toSend)} · ${differenceText}`,
+    altText,
     contents: { type: "bubble", size: "mega", body: { type: "box", layout: "vertical", contents: body } },
   };
 }

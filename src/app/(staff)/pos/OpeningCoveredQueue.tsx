@@ -4,12 +4,12 @@ import { useEffect, useState } from "react";
 import { ConfirmDialog } from "@/app/_components/ConfirmDialog";
 import { createClient } from "@/lib/supabase/client";
 import { cashWrite } from "@/lib/cash/client";
-import type { CashStatus } from "@/lib/cash/types";
 import type { Json } from "@/lib/types/database";
-import { toThaiError } from "@/lib/errors";
+import { toSafeUserError } from "@/lib/errors";
 import type { QueuedSale } from "./queue";
 
-export function OpeningCoveredQueue({ queue, status, onCovered, onBusyChange }: { queue: QueuedSale[]; status: CashStatus | null; onCovered: (id: string) => void; onBusyChange: (isBusy: boolean) => void }) {
+export function OpeningCoveredQueue({ queue, epoch, onCovered, onBusyChange }: { queue: QueuedSale[]; epoch: string | null; onCovered: (id: string) => void; onBusyChange: (isBusy: boolean) => void }) {
+  const [isOwner, setIsOwner] = useState(false);
   const [profiles, setProfiles] = useState<{ id: string; display_name: string }[]>([]);
   const [selected, setSelected] = useState<QueuedSale | null>(null);
   const [originalActor, setOriginalActor] = useState("");
@@ -17,15 +17,34 @@ export function OpeningCoveredQueue({ queue, status, onCovered, onBusyChange }: 
   const [isAttested, setIsAttested] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const canClassify = Boolean(status?.epoch && status.isOwner);
+
+  const hasCandidates = Boolean(epoch && queue.some((sale) => {
+    const payload = sale.payload;
+    return sale.lastError && payload && typeof payload === "object" && !Array.isArray(payload) && !("cash_epoch" in payload && payload.cash_epoch === epoch);
+  }));
+
   useEffect(() => {
-    if (!canClassify) return;
-    createClient().from("profiles").select("id,display_name").in("role", ["owner", "staff"]).order("display_name")
-      .then(({ data, error }) => { if (!error) setProfiles(data ?? []); });
-  }, [canClassify]);
+    if (!hasCandidates) return;
+    let active = true;
+    const supabase = createClient();
+    supabase.auth.getUser().then(({ data: { user } }) => {
+      if (!active || !user) return;
+      supabase.from("profiles").select("role").eq("id", user.id).single().then(({ data }) => {
+        if (!active || data?.role !== "owner") return;
+        setIsOwner(true);
+        supabase.from("profiles").select("id,display_name").in("role", ["owner", "staff"]).order("display_name")
+          .then(({ data: memberRows, error: memberError }) => {
+            if (active && !memberError) setProfiles(memberRows ?? []);
+          });
+      });
+    });
+    return () => { active = false; };
+  }, [hasCandidates]);
+
+  const canClassify = Boolean(epoch && isOwner);
   const candidates = canClassify ? queue.filter(sale => {
     const payload = sale.payload;
-    return sale.lastError && payload && typeof payload === "object" && !Array.isArray(payload) && !("cash_epoch" in payload && payload.cash_epoch === status?.epoch);
+    return sale.lastError && payload && typeof payload === "object" && !Array.isArray(payload) && !("cash_epoch" in payload && payload.cash_epoch === epoch);
   }) : [];
 
   async function confirm() {
@@ -33,7 +52,7 @@ export function OpeningCoveredQueue({ queue, status, onCovered, onBusyChange }: 
     setIsBusy(true); setError(null); onBusyChange(true);
     try {
       const result = await cashWrite(`covered:${selected.clientUuid}`, "covered_sale", { payload: selected.payload as Json, originalActor, reason: reason.trim() }, async () => ({ error: { code: "P0001", message: "ระบบเงินสดยังไม่เปิดใช้งาน" } }), selected.clientUuid);
-      if (result.error) { setError(toThaiError(result.error)); return; }
+      if (result.error) { setError(toSafeUserError(result.error)); return; }
       onCovered(selected.clientUuid); setSelected(null);
       setReason(""); setOriginalActor(""); setIsAttested(false);
     } finally { setIsBusy(false); onBusyChange(false); }
