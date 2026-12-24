@@ -1,9 +1,10 @@
 import { test, expect } from '@playwright/test';
+import { e2ePassword } from './env';
 
 async function loginOwner(page: import('@playwright/test').Page) {
   await page.goto('/login');
   await page.locator('#username').fill('admin');
-  await page.locator('#password').fill('123456');
+  await page.locator('#password').fill(e2ePassword('admin'));
   await page.locator('button[type="submit"]').click();
   await page.waitForURL(url => !url.pathname.includes('/login'));
 }
