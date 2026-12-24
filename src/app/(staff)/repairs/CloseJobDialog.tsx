@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect } from "react";
 import { Modal } from "@/app/_components/Modal";
+import { toSafeUserError } from "@/lib/errors";
 import { REPAIR_STATUS_BADGE, REPAIR_STATUS_LABEL, type RepairRow } from "./types";
 import { formatMoney, parseMoney } from "@/lib/cash/money";
 
@@ -31,6 +32,10 @@ function billTotal(unitPrice: string) {
   try { return `฿${formatMoney(parseMoney(unitPrice))}`; } catch { return "-"; }
 }
 
+function isZeroAmount(unitPrice: string): boolean {
+  try { return parseMoney(unitPrice) === "0.00"; } catch { return false; }
+}
+
 // `onSubmit` resolves true when the bill was issued; on failure the dialog stays open for a retry
 // (same client_uuid, so a retry after a lost response cannot double-bill).
 export function CloseJobDialog({
@@ -43,6 +48,7 @@ export function CloseJobDialog({
   onSubmit: (payload: CloseJobPayload) => Promise<boolean>;
 }) {
   const [unitPrice, setUnitPrice] = useState(String(row.quoted_price ?? 0));
+  const [confirmZero, setConfirmZero] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState("cash");
   const [receivingAccount, setReceivingAccount] = useState("");
   const [note, setNote] = useState("");
@@ -54,27 +60,38 @@ export function CloseJobDialog({
     clientUuidRef.current = crypto.randomUUID();
   }, []);
 
+  const zeroPrice = isZeroAmount(unitPrice);
+
   async function submit() {
     let price: string;
     try { price = parseMoney(unitPrice); } catch { setError("กรอกราคาตั้งแต่ 0 บาท ทศนิยมไม่เกิน 2 ตำแหน่ง"); return; }
+    if (price === "0.00" && !confirmZero) {
+      setError("กรุณายืนยันการปิดงานราคา ฿0 ก่อนออกบิล");
+      return;
+    }
     setError(null);
     setSubmitting(true);
-    const ok = await onSubmit({
-      client_uuid: clientUuidRef.current,
-      payment_method: paymentMethod,
-      receiving_account: paymentMethod === "transfer" ? receivingAccount : null,
-      note: note.trim() || null,
-      items: [
-        {
-          kind: "service",
-          name: `ค่าซ่อม ${row.device_desc}`,
-          unit_price: price,
-          qty: 1,
-        },
-      ],
-    });
-    setSubmitting(false);
-    if (ok) onClose();
+    try {
+      const ok = await onSubmit({
+        client_uuid: clientUuidRef.current,
+        payment_method: paymentMethod,
+        receiving_account: paymentMethod === "transfer" ? (receivingAccount.trim() || null) : null,
+        note: note.trim() || null,
+        items: [
+          {
+            kind: "service",
+            name: `ค่าซ่อม ${row.device_desc}`,
+            unit_price: price,
+            qty: 1,
+          },
+        ],
+      });
+      if (ok) onClose();
+    } catch (failure) {
+      setError(toSafeUserError(failure, "ออกบิลและปิดงานไม่สำเร็จ"));
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   const label = "mb-1.5 block text-sm font-semibold";
@@ -86,7 +103,7 @@ export function CloseJobDialog({
       title="ปิดงานและออกบิล"
       footer={<>
         <button type="button" onClick={onClose} className="ucom-secondary h-12 px-6">ยกเลิก</button>
-        <button type="button" onClick={submit} disabled={submitting} data-testid="close-submit" className="ucom-primary h-12 px-6">
+        <button type="button" onClick={submit} disabled={submitting || (zeroPrice && !confirmZero)} data-testid="close-submit" className="ucom-primary h-12 px-6">
           {submitting ? "กำลังบันทึก..." : "ออกบิลและปิดงาน"}
         </button>
       </>}
@@ -102,14 +119,50 @@ export function CloseJobDialog({
         </div>
         <label className="block">
           <span className={label}>ราคา (บาท)</span>
-          <input type="number" inputMode="decimal" value={unitPrice} onChange={(e) => setUnitPrice(e.target.value)} data-testid="close-unit-price" className="ucom-field h-13 w-full px-4 text-lg font-bold tabular-nums" />
+          <input
+            type="number"
+            inputMode="decimal"
+            value={unitPrice}
+            onChange={(e) => {
+              setUnitPrice(e.target.value);
+              if (!isZeroAmount(e.target.value)) setConfirmZero(false);
+              if (error) setError(null);
+            }}
+            data-testid="close-unit-price"
+            className="ucom-field h-13 w-full px-4 text-lg font-bold tabular-nums"
+          />
           <span className="mt-1.5 block text-sm text-muted-foreground">ใส่ราคาที่ตกลงไว้ให้แล้ว แก้ได้ถ้าราคาเปลี่ยน</span>
         </label>
+        {zeroPrice && (
+          <label className="flex items-start gap-2.5 rounded-xl bg-warning-bg px-4 py-3 text-sm font-semibold text-warning">
+            <input
+              type="checkbox"
+              checked={confirmZero}
+              onChange={(e) => {
+                setConfirmZero(e.target.checked);
+                if (error) setError(null);
+              }}
+              data-testid="close-confirm-zero"
+              className="mt-0.5 size-4 accent-primary"
+            />
+            <span>ยืนยันปิดงานราคา ฿0 (ไม่เก็บเงินลูกค้า)</span>
+          </label>
+        )}
         <div>
           <span id="close-payment-label" className={label}>วิธีชำระเงิน</span>
           <div role="radiogroup" aria-labelledby="close-payment-label" data-testid="close-payment-method" className="grid grid-cols-2 gap-1 rounded-full bg-muted p-1">
             {PAYMENT_METHODS.map(([value, text]) => (
-              <button key={value} type="button" role="radio" aria-checked={paymentMethod === value} onClick={() => setPaymentMethod(value)} className={payOption(paymentMethod === value)}>
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={paymentMethod === value}
+                onClick={() => {
+                  setPaymentMethod(value);
+                  if (value === "cash") setReceivingAccount("");
+                }}
+                className={payOption(paymentMethod === value)}
+              >
                 {text}
               </button>
             ))}

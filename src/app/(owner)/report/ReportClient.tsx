@@ -6,6 +6,7 @@ import { ErrorPanel } from "@/app/_components/ErrorPanel";
 import { PageFrame } from "@/app/_components/PageFrame";
 import { toThaiError } from "@/lib/errors";
 import { DailyProfit } from "./DailyProfit";
+import { OwnerActionStrip } from "./OwnerActionStrip";
 import { ReportBills } from "./ReportBills";
 import { ReportSummary } from "./ReportSummary";
 import { changeText } from "./summary";
@@ -125,6 +126,8 @@ export function ReportClient({ initialView }: { initialView: ReportView }) {
       }
     >
       {error && <ErrorPanel message={error} onRetry={() => { setIsLoading(true); setReloadKey((value) => value + 1); }} />}
+
+      <OwnerActionStrip />
 
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div role="tablist" aria-label="มุมมองรายงาน" className={segmentGroup}>

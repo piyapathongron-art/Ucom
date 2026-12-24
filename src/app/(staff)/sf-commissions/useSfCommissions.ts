@@ -1,6 +1,7 @@
 import { useState } from "react";
+import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
-import { toThaiError } from "@/lib/errors";
+import { toSafeUserError } from "@/lib/errors";
 import { todayInBangkok } from "./utils";
 
 export function useSfCommissions(onSuccess: () => Promise<void>) {
@@ -40,15 +41,16 @@ export function useSfCommissions(onSuccess: () => Promise<void>) {
         p_received_on: recordDate,
       });
       if (rpcErr) {
-        setRecordError(toThaiError(rpcErr));
+        setRecordError(toSafeUserError(rpcErr));
         return;
       }
+      toast.success("บันทึกค่าคอม SF+ แล้ว");
       setRecordingId(null);
       setRecordAmount("");
       setRecordDate(todayInBangkok());
       await onSuccess();
     } catch (err) {
-      setRecordError(toThaiError(err));
+      setRecordError(toSafeUserError(err));
     } finally {
       setRecordSubmitting(false);
     }
@@ -80,16 +82,17 @@ export function useSfCommissions(onSuccess: () => Promise<void>) {
         p_received_on: correctDate,
       });
       if (rpcErr) {
-        setCorrectError(toThaiError(rpcErr));
+        setCorrectError(toSafeUserError(rpcErr));
         return;
       }
+      toast.success("แก้ไขค่าคอม SF+ แล้ว");
       setCorrectingId(null);
       setCorrectAmount("");
       setCorrectDate(todayInBangkok());
       setCorrectReason("");
       await onSuccess();
     } catch (err) {
-      setCorrectError(toThaiError(err));
+      setCorrectError(toSafeUserError(err));
     } finally {
       setCorrectSubmitting(false);
     }

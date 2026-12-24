@@ -1,13 +1,16 @@
 import { useState } from "react";
 import { REPAIR_STEPS, type PartPaidFrom, type RepairRow } from "./types";
-import { useCashStatus } from "@/lib/cash/useCashStatus";
 
 export function useRepairRowActions({
   row,
+  cashActive,
+  cashReady,
   onSetStatus,
   onSetPartCost,
 }: {
   row: RepairRow;
+  cashActive: boolean;
+  cashReady: boolean;
   onSetStatus: (id: string, status: string) => Promise<void>;
   onSetPartCost: (id: string, cost: string, paidFrom: PartPaidFrom) => Promise<boolean>;
 }) {
@@ -16,10 +19,10 @@ export function useRepairRowActions({
   const [isEditingPartCost, setIsEditingPartCost] = useState(false);
   const [showAbandonConfirm, setShowAbandonConfirm] = useState(false);
   const [showCloseDialog, setShowCloseDialog] = useState(false);
+  const [showEditDialog, setShowEditDialog] = useState(false);
   const [savingPartCost, setSavingPartCost] = useState(false);
   const [settingStatus, setSettingStatus] = useState(false);
-  const cash = useCashStatus();
-  const canSavePartCost = cash.isReady && !(cash.isActive && row.part_paid_at) && !!partPaidFrom && /^\d+(\.\d{1,2})?$/.test(partCostDraft) && Number.isFinite(Number(partCostDraft));
+  const canSavePartCost = cashReady && !(cashActive && row.part_paid_at) && !!partPaidFrom && /^\d+(\.\d{1,2})?$/.test(partCostDraft) && Number.isFinite(Number(partCostDraft));
 
   const receivedAtStr = new Date(row.received_at).toLocaleDateString("th-TH", {
     dateStyle: "short",
@@ -52,7 +55,6 @@ export function useRepairRowActions({
   }
 
   return {
-    cash,
     partCostDraft,
     setPartCostDraft,
     partPaidFrom,
@@ -63,6 +65,8 @@ export function useRepairRowActions({
     setShowAbandonConfirm,
     showCloseDialog,
     setShowCloseDialog,
+    showEditDialog,
+    setShowEditDialog,
     savingPartCost,
     canSavePartCost,
     settingStatus,

@@ -2,7 +2,8 @@
 
 import { createClient } from "@/lib/supabase/client";
 import type { Json } from "@/lib/types/database";
-import type { CashExecuteResult, CashStatus } from "./types";
+import { CashUserError, toSafeUserError } from "@/lib/errors";
+import type { CashExecuteResult, CashMeta, CashStatus } from "./types";
 import { parseMoney } from "./money";
 import { isDefiniteCashError } from "./errors";
 import { refreshCashOperations } from "./operations";
@@ -18,6 +19,8 @@ export const RECEIPT_OFFLINE_MESSAGE = "ปิดการออกบิล off
 export type CashError = { message: string; code?: string };
 type Request = { id: string; epoch: string; action: string; payload: Json };
 type Result = { data?: unknown; error: unknown };
+type ReceivingState = Pick<CashMeta, "epoch" | "isReceivingPaused">;
+type ReceivingDeviceState = Pick<CashMeta, "epoch" | "receivingDevice">;
 
 export function getReceivingDevice(): string {
   const existing = localStorage.getItem(DEVICE_KEY);
@@ -35,6 +38,18 @@ export function getReceivingDeviceToken(): string {
   return token;
 }
 
+export function buildRebindDevicePayload(reason: string, confirmNoPendingBills: true) {
+  const trimmed = reason.trim();
+  if (!trimmed) throw new CashUserError("กรุณาระบุเหตุผลการย้ายเครื่องรับเงินหลัก");
+  if (confirmNoPendingBills !== true) throw new CashUserError("ต้องยืนยันว่าไม่มีบิลค้างบนเครื่องเดิม");
+  return {
+    reason: trimmed,
+    confirmNoPendingBills: true as const,
+    deviceId: getReceivingDevice(),
+    deviceToken: getReceivingDeviceToken(),
+  };
+}
+
 export function hasPendingCashRequests(): boolean {
   if (refreshCashOperations().length) return true;
   if (!isCashQueueReadable()) return true;
@@ -50,52 +65,130 @@ export function isCashQueueReadable(): boolean {
 function readStatus(value: unknown): CashStatus {
   if (!value || typeof value !== "object" || !("epoch" in value) || !("version" in value)
     || (value.epoch !== null && typeof value.epoch !== "string") || typeof value.version !== "number") {
-    throw new Error("ตรวจสถานะเงินสดไม่สำเร็จ กรุณาเชื่อมต่อและลองใหม่");
+    throw new CashUserError("ตรวจสถานะเงินสดไม่สำเร็จ กรุณาเชื่อมต่อและลองใหม่");
   }
   const status = value as CashStatus;
-  if (typeof status.isReceivingPaused !== "boolean") throw new Error("ต้องเชื่อมต่อเพื่อตรวจระบบรับเงินรุ่นล่าสุด");
+  if (typeof status.isReceivingPaused !== "boolean") throw new CashUserError("ต้องเชื่อมต่อเพื่อตรวจระบบรับเงินรุ่นล่าสุด");
   try {
     for (const key of ["drawer", "pending", "reserved", "available"] as const) {
       if (typeof status[key] !== "string") throw new Error("invalid amount");
       parseMoney(status[key]);
     }
-  } catch { throw new Error("ตรวจสถานะเงินสดไม่สำเร็จ กรุณาเชื่อมต่อและลองใหม่"); }
+  } catch { throw new CashUserError("ตรวจสถานะเงินสดไม่สำเร็จ กรุณาเชื่อมต่อและลองใหม่"); }
   if (!Array.isArray(status.handovers) || !Array.isArray(status.closings) || !Array.isArray(status.movements)) {
-    throw new Error("ตรวจสถานะเงินสดไม่สำเร็จ กรุณาเชื่อมต่อและลองใหม่");
+    throw new CashUserError("ตรวจสถานะเงินสดไม่สำเร็จ กรุณาเชื่อมต่อและลองใหม่");
   }
   return status;
+}
+
+function statusToMeta(status: CashStatus): CashMeta {
+  return {
+    enabled: status.epoch !== null,
+    epoch: status.epoch,
+    version: status.version,
+    isReceivingPaused: status.isReceivingPaused,
+    ackVersion: status.ackVersion,
+    receivingDevice: status.receivingDevice,
+    pendingBalance: status.pending,
+    drawerBalance: status.drawer,
+    availableBalance: status.available,
+    reservedBalance: status.reserved,
+    asOf: status.asOf,
+  };
+}
+
+function readMeta(value: unknown): CashMeta {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new CashUserError("ตรวจสถานะเงินสดไม่สำเร็จ กรุณาเชื่อมต่อและลองใหม่");
+  }
+  const record = value as Record<string, unknown>;
+  const epoch = record.epoch === null || typeof record.epoch === "string" ? record.epoch : undefined;
+  if (epoch === undefined || typeof record.version !== "number" || typeof record.isReceivingPaused !== "boolean") {
+    throw new CashUserError("ตรวจสถานะเงินสดไม่สำเร็จ กรุณาเชื่อมต่อและลองใหม่");
+  }
+  const enabled = typeof record.enabled === "boolean" ? record.enabled : epoch !== null;
+  const ackVersion = record.ackVersion === null || typeof record.ackVersion === "number" ? record.ackVersion : null;
+  const receivingDevice = record.receivingDevice === null || typeof record.receivingDevice === "string" ? record.receivingDevice : null;
+  const pendingBalance = typeof record.pendingBalance === "string" ? record.pendingBalance : null;
+  const drawerBalance = typeof record.drawerBalance === "string" ? record.drawerBalance : null;
+  if (pendingBalance === null || drawerBalance === null) {
+    throw new CashUserError("ตรวจสถานะเงินสดไม่สำเร็จ กรุณาเชื่อมต่อและลองใหม่");
+  }
+  try {
+    parseMoney(pendingBalance);
+    parseMoney(drawerBalance);
+    if (typeof record.availableBalance === "string") parseMoney(record.availableBalance);
+    if (typeof record.reservedBalance === "string") parseMoney(record.reservedBalance);
+  } catch {
+    throw new CashUserError("ตรวจสถานะเงินสดไม่สำเร็จ กรุณาเชื่อมต่อและลองใหม่");
+  }
+  return {
+    enabled,
+    epoch,
+    version: record.version,
+    isReceivingPaused: record.isReceivingPaused,
+    ackVersion,
+    receivingDevice,
+    pendingBalance,
+    drawerBalance,
+    availableBalance: typeof record.availableBalance === "string" ? record.availableBalance : undefined,
+    reservedBalance: typeof record.reservedBalance === "string" ? record.reservedBalance : undefined,
+    asOf: typeof record.asOf === "string" ? record.asOf : undefined,
+  };
 }
 
 export async function cashStatus(options: { cached?: boolean } = {}): Promise<CashStatus> {
   if (options.cached && !navigator.onLine) {
     const saved = localStorage.getItem(STATUS_KEY);
-    if (!saved) throw new Error("ต้องเชื่อมต่อเพื่อตรวจระบบเงินสดก่อนรับเงิน");
+    if (!saved) throw new CashUserError("ต้องเชื่อมต่อเพื่อตรวจระบบเงินสดก่อนรับเงิน");
     try { return readStatus(JSON.parse(saved)); }
-    catch { throw new Error("อ่านสถานะเงินสดในเครื่องไม่ได้ กรุณาเชื่อมต่อเพื่อตรวจใหม่"); }
+    catch { throw new CashUserError("อ่านสถานะเงินสดในเครื่องไม่ได้ กรุณาเชื่อมต่อเพื่อตรวจใหม่"); }
   }
   const { data, error } = await createClient().rpc("rpc_cash_status");
-  if (error) throw new Error("ตรวจสถานะเงินสดไม่สำเร็จ กรุณาเชื่อมต่อและลองใหม่");
+  if (error) throw new CashUserError("ตรวจสถานะเงินสดไม่สำเร็จ กรุณาเชื่อมต่อและลองใหม่");
   const status = readStatus(data);
   if (status.epoch && status.isReceivingPaused) localStorage.setItem(CASH_PAUSE_KEY + status.epoch, "paused");
   localStorage.setItem(STATUS_KEY, JSON.stringify({ ...status, isOwner: false, movements: [], sources: undefined }));
   return status;
 }
 
-export function isReceivingLocallyPaused(status: CashStatus): boolean {
+export async function cashMeta(): Promise<CashMeta> {
+  const { data, error } = await createClient().rpc("rpc_cash_meta");
+  if (error) {
+    if (error.code === "PGRST202") return statusToMeta(await cashStatus());
+    throw new CashUserError("ตรวจสถานะเงินสดไม่สำเร็จ กรุณาเชื่อมต่อและลองใหม่");
+  }
+  const meta = readMeta(data);
+  if (meta.epoch && meta.isReceivingPaused) localStorage.setItem(CASH_PAUSE_KEY + meta.epoch, "paused");
+  return meta;
+}
+
+export function isReceivingLocallyPaused(status: ReceivingState): boolean {
   return Boolean(status.epoch && (status.isReceivingPaused || localStorage.getItem(CASH_PAUSE_KEY + status.epoch) !== null));
 }
 
-export function assertReceivingIntake(status: CashStatus): void {
-  if (refreshCashOperations().length) throw new Error("มีรายการเงินสดเดิมรอยืนยันผล กรุณาตรวจรายการเดิมก่อนรับเงินใหม่");
-  if (!navigator.onLine) throw new Error(RECEIPT_OFFLINE_MESSAGE);
-  if (isReceivingLocallyPaused(status)) throw new Error("หยุดรับเงินอยู่ กรุณาให้เครื่อง POS หลักกดกลับมารับเงินหลังปิดยอดหรือส่งมอบเสร็จ");
+export function assertReceivingIntake(status: ReceivingState): void {
+  if (refreshCashOperations().length) throw new CashUserError("มีรายการเงินสดเดิมรอยืนยันผล กรุณาตรวจรายการเดิมก่อนรับเงินใหม่");
+  if (!navigator.onLine) throw new CashUserError(RECEIPT_OFFLINE_MESSAGE);
+  if (isReceivingLocallyPaused(status)) throw new CashUserError("หยุดรับเงินอยู่ กรุณาให้เครื่อง POS หลักกดกลับมารับเงินหลังปิดยอดหรือส่งมอบเสร็จ");
+}
+
+export async function withReceivingMeta<T>(work: (meta: CashMeta) => Promise<T>): Promise<T> {
+  const execute = async () => {
+    if (!navigator.onLine) throw new CashUserError(RECEIPT_OFFLINE_MESSAGE);
+    const meta = await cashMeta();
+    if (meta.epoch && !navigator.locks?.request) throw new CashUserError("เบราว์เซอร์นี้ล็อกเครื่องรับเงินไม่ได้ กรุณาใช้เบราว์เซอร์ของเครื่อง POS หลัก");
+    assertReceivingIntake(meta);
+    return work(meta);
+  };
+  return navigator.locks?.request ? navigator.locks.request(RECEIVING_LOCK, execute) : execute();
 }
 
 export async function withReceivingIntake<T>(work: (status: CashStatus) => Promise<T>): Promise<T> {
   const execute = async () => {
-    if (!navigator.onLine) throw new Error(RECEIPT_OFFLINE_MESSAGE);
+    if (!navigator.onLine) throw new CashUserError(RECEIPT_OFFLINE_MESSAGE);
     const status = await cashStatus();
-    if (status.epoch && !navigator.locks?.request) throw new Error("เบราว์เซอร์นี้ล็อกเครื่องรับเงินไม่ได้ กรุณาใช้เบราว์เซอร์ของเครื่อง POS หลัก");
+    if (status.epoch && !navigator.locks?.request) throw new CashUserError("เบราว์เซอร์นี้ล็อกเครื่องรับเงินไม่ได้ กรุณาใช้เบราว์เซอร์ของเครื่อง POS หลัก");
     assertReceivingIntake(status);
     return work(status);
   };
@@ -118,15 +211,15 @@ export async function cashExecute(id: string, epoch: string | null, action: stri
 export async function cashWrite(scope: string, action: string, payload: Json, legacy: () => PromiseLike<Result>, id?: string): Promise<Result> {
   try {
     const isReceipt = ["income", "consign_sell", "consign_settle"].includes(action);
-    const execute = async (status: CashStatus): Promise<Result> => {
-      if (!status.epoch) return await legacy();
+    const execute = async (state: Pick<CashMeta, "epoch" | "receivingDevice">): Promise<Result> => {
+      if (!state.epoch) return await legacy();
       const key = CASH_REQUEST_KEY + scope;
       const saved = localStorage.getItem(key);
-      if (!saved && refreshCashOperations().length) throw new Error("มีรายการเงินสดเดิมรอยืนยันผล กรุณาตรวจรายการเดิมก่อนสร้างรายการใหม่");
+      if (!saved && refreshCashOperations().length) throw new CashUserError("มีรายการเงินสดเดิมรอยืนยันผล กรุณาตรวจรายการเดิมก่อนสร้างรายการใหม่");
       let request: Request;
       const devicePayload = () => {
-        if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new Error("ข้อมูลรับเงินไม่ถูกต้อง");
-        return { ...payload, device: receiptDevice(status), deviceToken: getReceivingDeviceToken() };
+        if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new CashUserError("ข้อมูลรับเงินไม่ถูกต้อง");
+        return { ...payload, device: receiptDevice(state), deviceToken: getReceivingDeviceToken() };
       };
       if (saved !== null) {
         try {
@@ -138,65 +231,65 @@ export async function cashWrite(scope: string, action: string, payload: Json, le
           request = value as Request;
         } catch { return { error: { message: "อ่านรายการเดิมไม่ได้ กรุณาให้เจ้าของตรวจสอบก่อนรับเงินต่อ", code: "P0001" } }; }
       } else {
-        request = { id: id ?? crypto.randomUUID(), epoch: status.epoch, action, payload: isReceipt ? devicePayload() : payload };
+        request = { id: id ?? crypto.randomUUID(), epoch: state.epoch, action, payload: isReceipt ? devicePayload() : payload };
       }
       const intent = (value: Json) => isReceipt && value && typeof value === "object" && !Array.isArray(value) ? { ...value, device: undefined, deviceToken: undefined } : value;
       if (request.action !== action || JSON.stringify(intent(request.payload)) !== JSON.stringify(intent(payload))) {
-        throw new Error("รายการเดิมยังไม่ยืนยันผล กรุณาลองด้วยข้อมูลเดิมก่อนเปลี่ยนยอด");
+        throw new CashUserError("รายการเดิมยังไม่ยืนยันผล กรุณาลองด้วยข้อมูลเดิมก่อนเปลี่ยนยอด");
       }
       localStorage.setItem(key, JSON.stringify(request));
       const result = await cashExecute(request.id, request.epoch, request.action, request.payload);
       if (!result.error || isDefiniteCashError(result.error)) localStorage.removeItem(key);
       return result;
     };
-    if (isReceipt) return await withReceivingIntake(execute);
-    if (!navigator.locks?.request) throw new Error("เบราว์เซอร์นี้ล็อกรายการเงินไม่ได้ กรุณาใช้เบราว์เซอร์ที่รองรับ");
-    return await navigator.locks.request(RECEIVING_LOCK, async () => execute(await cashStatus()));
+    if (isReceipt) return await withReceivingMeta(execute);
+    if (!navigator.locks?.request) throw new CashUserError("เบราว์เซอร์นี้ล็อกรายการเงินไม่ได้ กรุณาใช้เบราว์เซอร์ที่รองรับ");
+    return await navigator.locks.request(RECEIVING_LOCK, async () => execute(await cashMeta()));
   } catch (error) {
-    return { error: { message: error instanceof Error ? error.message : "ตรวจสถานะเงินสดไม่สำเร็จ", code: "P0001" } };
+    return { error: { message: toSafeUserError(error, "ตรวจสถานะเงินสดไม่สำเร็จ"), code: "P0001" } };
   }
 }
 
 export async function pauseReceivingPos(): Promise<CashStatus> {
-  if (!navigator.locks?.request) throw new Error("เบราว์เซอร์นี้ล็อกเครื่องรับเงินไม่ได้ กรุณาใช้เบราว์เซอร์ของเครื่อง POS หลัก");
+  if (!navigator.locks?.request) throw new CashUserError("เบราว์เซอร์นี้ล็อกเครื่องรับเงินไม่ได้ กรุณาใช้เบราว์เซอร์ของเครื่อง POS หลัก");
   return navigator.locks.request(RECEIVING_LOCK, async () => {
     const status = await cashStatus({ cached: true });
-    if (!status.epoch) throw new Error("ระบบเงินสดยังไม่เปิดใช้งาน");
+    if (!status.epoch) throw new CashUserError("ระบบเงินสดยังไม่เปิดใช้งาน");
     receiptDevice(status);
     localStorage.setItem(CASH_PAUSE_KEY + status.epoch, "paused");
-    if (!navigator.onLine) throw new Error("หยุดรับเงินในเครื่องแล้ว กรุณาเชื่อมต่อและยืนยันหยุดรับเงินอีกครั้ง");
-    if (!isCashQueueReadable()) throw new Error("หยุดรับเงินในเครื่องแล้ว แต่อ่านคิวบิลเดิมไม่ได้ กรุณาให้เจ้าของตรวจสอบก่อนยืนยันหยุด");
+    if (!navigator.onLine) throw new CashUserError("หยุดรับเงินในเครื่องแล้ว กรุณาเชื่อมต่อและยืนยันหยุดรับเงินอีกครั้ง");
+    if (!isCashQueueReadable()) throw new CashUserError("หยุดรับเงินในเครื่องแล้ว แต่อ่านคิวบิลเดิมไม่ได้ กรุณาให้เจ้าของตรวจสอบก่อนยืนยันหยุด");
     const queue: unknown = JSON.parse(localStorage.getItem("ucom-pos-queue-v1") ?? "[]");
-    if (!Array.isArray(queue) || queue.length || hasPendingCashRequests()) throw new Error("หยุดรับเงินในเครื่องแล้ว กรุณาส่งบิลค้างและยืนยันรายการเดิมให้ครบ จากนั้นกดยืนยันหยุดอีกครั้ง");
+    if (!Array.isArray(queue) || queue.length || hasPendingCashRequests()) throw new CashUserError("หยุดรับเงินในเครื่องแล้ว กรุณาส่งบิลค้างและยืนยันรายการเดิมให้ครบ จากนั้นกดยืนยันหยุดอีกครั้ง");
     try {
       const { error } = await createClient().rpc("rpc_cash_pos_ack", { p_epoch: status.epoch, p_device: getReceivingDevice(), p_device_token: getReceivingDeviceToken(), p_version: status.version });
       if (error) throw error;
-    } catch { throw new Error("หยุดรับเงินในเครื่องแล้ว แต่ยังยืนยันกับระบบไม่ได้ กรุณาลองยืนยันหยุดอีกครั้ง"); }
+    } catch { throw new CashUserError("หยุดรับเงินในเครื่องแล้ว แต่ยังยืนยันกับระบบไม่ได้ กรุณาลองยืนยันหยุดอีกครั้ง"); }
     return cashStatus();
   });
 }
 
 export async function resumeReceivingPos(): Promise<CashStatus> {
-  if (!navigator.locks?.request) throw new Error("เบราว์เซอร์นี้ล็อกเครื่องรับเงินไม่ได้ กรุณาใช้เบราว์เซอร์ของเครื่อง POS หลัก");
+  if (!navigator.locks?.request) throw new CashUserError("เบราว์เซอร์นี้ล็อกเครื่องรับเงินไม่ได้ กรุณาใช้เบราว์เซอร์ของเครื่อง POS หลัก");
   return navigator.locks.request(RECEIVING_LOCK, async () => {
-    if (!navigator.onLine) throw new Error("ต้องเชื่อมต่อเพื่อยืนยันกลับมารับเงินกับระบบก่อน");
+    if (!navigator.onLine) throw new CashUserError("ต้องเชื่อมต่อเพื่อยืนยันกลับมารับเงินกับระบบก่อน");
     const status = await cashStatus();
-    if (!status.epoch) throw new Error("ระบบเงินสดยังไม่เปิดใช้งาน");
-    if (hasPendingCashRequests()) throw new Error("มีรายการเงินสดเดิมรอยืนยันผล กรุณาตรวจให้ครบก่อนกลับมารับเงิน");
+    if (!status.epoch) throw new CashUserError("ระบบเงินสดยังไม่เปิดใช้งาน");
+    if (hasPendingCashRequests()) throw new CashUserError("มีรายการเงินสดเดิมรอยืนยันผล กรุณาตรวจให้ครบก่อนกลับมารับเงิน");
     receiptDevice(status);
     try {
       const { error } = await createClient().rpc("rpc_cash_pos_resume", { p_epoch: status.epoch, p_device: getReceivingDevice(), p_device_token: getReceivingDeviceToken() });
       if (error) throw error;
-    } catch { throw new Error("ยังยืนยันกลับมารับเงินไม่ได้ กรุณาลองอีกครั้ง"); }
+    } catch { throw new CashUserError("ยังยืนยันกลับมารับเงินไม่ได้ กรุณาลองอีกครั้ง"); }
     const resumed = await cashStatus();
-    if (resumed.isReceivingPaused) throw new Error("ระบบยังหยุดรับเงินอยู่ กรุณาตรวจสอบกับเครื่อง POS หลัก");
+    if (resumed.isReceivingPaused) throw new CashUserError("ระบบยังหยุดรับเงินอยู่ กรุณาตรวจสอบกับเครื่อง POS หลัก");
     localStorage.removeItem(CASH_PAUSE_KEY + status.epoch);
     return resumed;
   });
 }
 
-export function receiptDevice(status: CashStatus): string {
+export function receiptDevice(status: ReceivingDeviceState): string {
   const device = getReceivingDevice();
-  if (status.epoch && status.receivingDevice !== device) throw new Error("รับเงินได้เฉพาะเครื่อง POS ที่กำหนด กรุณาใช้เครื่องรับเงินของร้าน");
+  if (status.epoch && status.receivingDevice !== device) throw new CashUserError("รับเงินได้เฉพาะเครื่อง POS ที่กำหนด กรุณาใช้เครื่องรับเงินของร้าน");
   return device;
 }

@@ -7,6 +7,19 @@ export type DepositSnapshot = CashSnapshot & {
   custodian?: string; reporter?: string; reporterName?: string;
   eventOperationId?: string; handoverId?: string; state?: string;
 };
+export const CASH_EVENT_TITLES: Record<string, string> = {
+  handover_days: "นำเงินออกไปฝาก",
+  handover: "นำเงินออกไปฝาก",
+  settle: "แจ้งฝากเงิน",
+  return: "คืนเงินนำฝาก",
+  review: "ผลตรวจหลักฐาน",
+  evidence: "ส่งหลักฐานแก้ไข",
+  rebind_device: "เปลี่ยนเครื่องรับเงินหลัก",
+};
+const MAX_ALT_TEXT = 400;
+function clampAltText(text: string): string {
+  return text.length <= MAX_ALT_TEXT ? text : `${text.slice(0, MAX_ALT_TEXT - 1)}…`;
+}
 const reviewStates: Record<string, string> = { handed_over: "กำลังไปฝาก", reported: "รอเจ้าของตรวจหลักฐาน", confirmed: "เจ้าของยืนยันแล้ว", disputed: "หลักฐานต้องแก้ไข", returned: "คืนเงินนำฝากแล้ว" };
 function dayLabel(day: string | null, kind: string) {
   return day ? `${day.slice(8, 10)}/${day.slice(5, 7)}/${day.slice(0, 4)}` : kind === "opening" ? "ยอดตั้งต้นไม่ทราบวัน" : "ยอดปรับเงินไม่ทราบวัน";
@@ -19,18 +32,22 @@ function selectedRange(lines: NonNullable<DepositSnapshot["selectedLines"]>) {
 }
 
 export function cashFlex(snapshot: DepositSnapshot, appUrl: string, title = "เงินสดร้าน", isResend = false, part?: { index: number; total: number; range: string }) {
+  const resolvedTitle = title === "เงินสดร้าน" && snapshot.event && CASH_EVENT_TITLES[snapshot.event]
+    ? CASH_EVENT_TITLES[snapshot.event]
+    : title;
   const row = (label: string, value: string) => ({ type: "text", text: `${label}: ${value} บาท`, size: "sm", wrap: true });
   const asOf = new Date(snapshot.asOf).toLocaleString("th-TH", { timeZone: "Asia/Bangkok" });
   const originalSections = snapshot.daily ? digestFlex(snapshot.daily, appUrl, isResend).contents.body.contents.slice(3, -1) : [];
   const dailySections = JSON.parse(JSON.stringify(originalSections).replaceAll('"เงินออกจากลิ้นชัก"', '"รายจ่ายเงินสดวันนี้ (ทุกกอง)"')) as typeof originalSections;
   return {
-    altText: `${title} · เงินเก๊ะ ${snapshot.drawer} · เงินรอฝาก ${snapshot.pending}`,
+    altText: clampAltText(`${resolvedTitle} · เงินเก๊ะ ${snapshot.drawer} · เงินรอฝาก ${snapshot.pending}`),
     contents: {
       type: "bubble", body: { type: "box", layout: "vertical", spacing: "md", contents: [
-        { type: "text", text: `${title}${isResend ? " (ส่งซ้ำ)" : ""}`, weight: "bold", size: "lg", wrap: true },
+        { type: "text", text: `${resolvedTitle}${isResend ? " (ส่งซ้ำ)" : ""}`, weight: "bold", size: "lg", wrap: true },
         { type: "text", text: `ข้อมูล ณ ${asOf}`, size: "xs", wrap: true },
         ...(part && part.total > 1 ? [{ type: "text", text: `ส่วน ${part.index}/${part.total}`, size: "xs", wrap: true }] : []),
         ...(snapshot.state ? [{ type: "text", text: reviewStates[snapshot.state] ?? snapshot.state, size: "sm", wrap: true }] : []),
+        ...(snapshot.event === "rebind_device" && snapshot.reporterName ? [{ type: "text", text: `ดำเนินการโดย: ${snapshot.reporterName}`, size: "sm", wrap: true }] : []),
         ...(snapshot.selectedLines ? [
           { type: "text", text: `ผู้แจ้ง: ${snapshot.reporterName ?? snapshot.reporter ?? "—"} · ผู้นำฝาก: ${snapshot.custodian ?? "—"}`, size: "sm", wrap: true },
           { type: "text", text: "เงินที่เลือกจากวันที่ (รวมเศษเข้าเก๊ะ)", size: "sm", weight: "bold", wrap: true },

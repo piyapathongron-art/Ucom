@@ -19,7 +19,7 @@ export default function CashHistory({ movements, handovers }: { movements: CashM
     <div className="mt-3 space-y-4">
       {finished.length > 0 && <div className="space-y-1">
         <h3 className="text-sm font-semibold">นำฝากที่เสร็จแล้ว</h3>
-        {finished.map(item => <p key={item.id} className="text-sm text-muted-foreground tabular-nums">{when(item.createdAt)} · {item.custodian} · ฿{formatMoney(item.amount)} · {doneStates[item.state]}</p>)}
+        {finished.map(item => <p key={item.id} className="text-sm text-muted-foreground tabular-nums">{when(item.createdAt)} · {item.custodianName || item.custodian} · ฿{formatMoney(item.amount)} · {doneStates[item.state]}</p>)}
       </div>}
       <div className="space-y-2">
         <h3 className="text-sm font-semibold">ความเคลื่อนไหว</h3>

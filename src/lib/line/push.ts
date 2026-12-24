@@ -1,7 +1,11 @@
 import { createHash } from "node:crypto";
 import { digestFlex, type DigestData } from "./digestFlex.ts";
-import { cashMessages, type DepositSnapshot } from "./cashFlex.ts";
+import { CASH_EVENT_TITLES, cashMessages, type DepositSnapshot } from "./cashFlex.ts";
 import { lineAppUrl } from "./app-url.ts";
+
+function logLineError(payload: Record<string, string | number | boolean | null>) {
+  console.error(JSON.stringify({ source: "line_push", ...payload }));
+}
 
 export function cashPartRetryKey(event: string, part: number) {
   const bytes = createHash("sha256").update(`ucom-line-cash-v1:${event}:${part}`).digest().subarray(0, 16);
@@ -16,20 +20,30 @@ export async function pushCashSnapshot(snapshot: DepositSnapshot, title = "เ�
   const appUrl = lineAppUrl();
   if (!token || !groupId || !appUrl) return false;
   try {
-    const eventTitles: Record<string, string> = { handover_days: "นำเงินออกไปฝาก", settle: "แจ้งฝากเงิน", return: "คืนเงินนำฝาก", review: "ผลตรวจหลักฐาน", evidence: "ส่งหลักฐานแก้ไข" };
     // Same event/part key must carry identical content even on recovery/resend.
-    const messages = cashMessages(snapshot, appUrl, snapshot.eventOperationId ? eventTitles[snapshot.event ?? ""] ?? "เงินสดร้าน" : title, snapshot.eventOperationId ? false : isResend);
+    const messages = cashMessages(
+      snapshot,
+      appUrl,
+      snapshot.eventOperationId ? CASH_EVENT_TITLES[snapshot.event ?? ""] ?? "เงินสดร้าน" : title,
+      snapshot.eventOperationId ? false : isResend,
+    );
     for (const [part, message] of messages.entries()) {
-    const key = cashPartRetryKey(snapshot.eventOperationId ?? retryKey ?? snapshot.id, part);
-    const response = await fetch("https://api.line.me/v2/bot/message/push", {
-      method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", "X-Line-Retry-Key": key },
-      body: JSON.stringify({ to: groupId, messages: [message] }),
-      signal: AbortSignal.timeout(10000),
-    });
-    if (!response.ok && !(response.status === 409 && response.headers.has("x-line-accepted-request-id"))) return false;
+      const key = cashPartRetryKey(snapshot.eventOperationId ?? retryKey ?? snapshot.id, part);
+      const response = await fetch("https://api.line.me/v2/bot/message/push", {
+        method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", "X-Line-Retry-Key": key },
+        body: JSON.stringify({ to: groupId, messages: [message] }),
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!response.ok && !(response.status === 409 && response.headers.has("x-line-accepted-request-id"))) {
+        logLineError({ event: "push_cash_failed", status: response.status, part, cashEvent: snapshot.event ?? null });
+        return false;
+      }
     }
     return true;
-  } catch { return false; }
+  } catch (error) {
+    logLineError({ event: "push_cash_error", cashEvent: snapshot.event ?? null, error: error instanceof Error ? error.name : "unknown" });
+    return false;
+  }
 }
 
 export async function pushCloseDayDigest(data: DigestData, isResend = false) {
@@ -47,8 +61,13 @@ export async function pushCloseDayDigest(data: DigestData, isResend = false) {
       body: JSON.stringify({ to: groupId, messages: [message] }),
       signal: AbortSignal.timeout(10000),
     });
-    return response.ok;
-  } catch {
+    if (!response.ok) {
+      logLineError({ event: "push_digest_failed", status: response.status, date: data.date });
+      return false;
+    }
+    return true;
+  } catch (error) {
+    logLineError({ event: "push_digest_error", date: data.date, error: error instanceof Error ? error.name : "unknown" });
     return false;
   }
 }

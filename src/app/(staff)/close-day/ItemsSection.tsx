@@ -15,8 +15,14 @@ interface Props {
   onPageSizeChange: (pageSize: number) => void;
 }
 
-// sale_items.kind values (pos_core_schema check constraint).
-const KIND_LABEL: Record<string, string> = { product: "สินค้า", device: "เครื่อง", service: "บริการ", topup: "เติมเงิน" };
+// sale_items.kind values translated to Thai labels.
+const KIND_LABEL: Record<string, string> = {
+  product: "สินค้า",
+  device: "เครื่อง",
+  topup: "เติมเงิน",
+  service: "งานซ่อม",
+  consignment: "ฝากขาย",
+};
 
 export default function ItemsSection({ items, fmt, page, pageSize, total, isLoading, onPageChange, onPageSizeChange }: Props) {
   const sorted = [...items].sort((a, b) => Number(b.revenue) - Number(a.revenue));

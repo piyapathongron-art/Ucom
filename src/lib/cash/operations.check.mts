@@ -33,6 +33,9 @@ assert.equal(validatesCashProof(proof, bound, result), true, "settlement entity 
 assert.equal(validatesCashProof({ ...proof, actorId: entityId }, bound, result), false);
 assert.equal(validatesCashProof({ ...proof, operationId: entityId }, bound, result), false);
 assert.equal(validatesCashProof(proof, bound, { ...result, id }), false, "mismatched server result cannot clear intent");
+const rebindIntent = { storageVersion: 2 as const, id, actorId, epoch: id, action: "rebind_device", payload: { reason: "เปลี่ยนเครื่อง", confirmNoPendingBills: true, deviceId: entityId, deviceToken: "a".repeat(64) }, status: "unresolved" as const };
+assert.ok(parseCashIntent(JSON.stringify(rebindIntent), CASH_OPERATION_KEY + id));
+assert.equal(validatesCashProof({ operationId: id, actorId, epoch: id, action: "rebind_device", payload: { reason: "เปลี่ยนเครื่อง", confirmNoPendingBills: true, deviceId: entityId }, result }, rebindIntent, result), true, "redacted deviceToken proof matches client intent");
 storage.setItem(CASH_OPERATION_KEY + "corrupt", "broken");
 assert.equal(scanCashOperations(storage)[0].intent, null, "corrupt requests remain visible blockers");
 assert.equal(parseCashIntent(JSON.stringify({ ...bound, id: "invalid" }), CASH_OPERATION_KEY + "invalid"), null);

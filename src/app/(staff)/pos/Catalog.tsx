@@ -1,25 +1,32 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type RefObject } from "react";
 import { PaginationControls } from "@/app/_components/PaginationControls";
 import { CatalogCard } from "./CatalogCard";
 import { CategoryIcon, ICON_TONE, iconForCategory, type IconName } from "./CategoryIcon";
+import type { Tables } from "@/lib/types/database";
 import type { CatalogRow, Carrier } from "./types";
 
 // "cat:<name>" = products of one category; devices and top-up have their own tabs.
 export type CatalogTab = "all" | "device" | "topup" | `cat:${string}`;
 export type CatalogTabInfo = { value: CatalogTab; label: string; icon: IconName; count?: number };
+export type TopupWalletSummary = Pick<Tables<"v_pos_topup_wallet_balance">, "carrier_id" | "balance" | "is_initialized">;
+
+const TOPUP_QUICK_AMOUNTS = [20, 50, 100, 200, 300, 500] as const;
 
 export function Catalog({
   tabs,
   catalog,
   topProducts,
   carriers,
+  walletByCarrierId,
   onAddCatalog,
+  onSelectTopProduct,
   onAddTopup,
   onFinanceDevice,
   canFinance,
   search,
+  searchInputRef,
   onSearchChange,
   tab,
   onTabChange,
@@ -36,12 +43,15 @@ export function Catalog({
   catalog: CatalogRow[];
   topProducts: CatalogRow[];
   carriers: Carrier[];
+  walletByCarrierId: Record<string, TopupWalletSummary>;
   onAddCatalog: (item: CatalogRow) => void;
+  onSelectTopProduct: (item: CatalogRow) => void;
   onAddTopup: (carrier: Carrier, amount: number) => void;
   onFinanceDevice: (item: CatalogRow) => Promise<string | null>;
   /** False below lg: SF instalment stays on large screens (ADR 0033 decision 7). */
   canFinance: boolean;
   search: string;
+  searchInputRef?: RefObject<HTMLInputElement | null>;
   onSearchChange: (value: string) => void;
   tab: CatalogTab;
   onTabChange: (value: CatalogTab) => void;
@@ -56,14 +66,21 @@ export function Catalog({
 }) {
   const [topupCarrier, setTopupCarrier] = useState<Carrier | null>(null);
   const [topupAmount, setTopupAmount] = useState("");
+  const [topupError, setTopupError] = useState<string | null>(null);
   const [financeItem, setFinanceItem] = useState<CatalogRow | null>(null);
   const [financeError, setFinanceError] = useState<string | null>(null);
   const [financing, setFinancing] = useState(false);
   const today = new Intl.DateTimeFormat("th-TH", { dateStyle: "full" }).format(new Date());
 
   function submitTopup() {
-    const amount = Number(topupAmount);
-    if (!topupCarrier || !amount || amount <= 0) return;
+    if (!topupCarrier) return;
+    const trimmed = topupAmount.trim();
+    const amount = Number(trimmed);
+    if (!trimmed || !Number.isFinite(amount) || amount <= 0) {
+      setTopupError("กรุณากรอกยอดเติมเงินมากกว่า 0 บาท");
+      return;
+    }
+    setTopupError(null);
     onAddTopup(topupCarrier, amount);
     setTopupCarrier(null);
     setTopupAmount("");
@@ -98,7 +115,10 @@ export function Catalog({
           <h1 className="text-2xl font-bold text-foreground">ขายสินค้า</h1>
           <p className="text-sm text-muted-foreground">{today}</p>
         </div>
-        <span className="hidden text-sm text-muted-foreground sm:inline">แตะการ์ดเพื่อเพิ่มลงบิล · สแกนบาร์โค้ดได้ทุกหน้า</span>
+        <span className="hidden text-xs text-muted-foreground sm:inline">
+          แตะการ์ดเพื่อเพิ่มลงบิล · สแกนบาร์โค้ดได้ทุกหน้า
+          <span className="hidden xl:inline"> · / ค้นหา · F8 สด/โอน · ⌘↵ ปิดบิล</span>
+        </span>
       </header>
 
       <div className="flex flex-col gap-3 rounded-xl bg-card p-4 shadow-card">
@@ -109,6 +129,7 @@ export function Catalog({
           </svg>
           <span className="sr-only">ค้นหาสินค้าหรือเครื่อง</span>
           <input
+            ref={searchInputRef}
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="ค้นชื่อ รหัส หรือสแกน IMEI"
@@ -146,41 +167,86 @@ export function Catalog({
         <section className="flex flex-col gap-3" aria-labelledby="pos-topup-heading">
           <h2 id="pos-topup-heading" className="text-base font-semibold text-foreground">เลือกเครือข่ายที่จะเติมเงิน</h2>
           <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-            {carriers.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                data-testid={`topup-carrier-${c.name}`}
-                aria-pressed={topupCarrier?.id === c.id}
-                onClick={() => setTopupCarrier(c)}
-                className={`flex min-h-16 items-center gap-3 rounded-xl bg-card p-4 text-left shadow-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${topupCarrier?.id === c.id ? "ring-2 ring-primary" : "hover:ring-2 hover:ring-primary/40"}`}
-              >
-                <span className={`grid size-10 place-items-center rounded-xl ${ICON_TONE.topup}`}><CategoryIcon name="topup" /></span>
-                <span className="font-semibold text-foreground">{c.name}</span>
-              </button>
-            ))}
+            {carriers.map((c) => {
+              const wallet = c.id ? walletByCarrierId[c.id] : undefined;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  data-testid={`topup-carrier-${c.name}`}
+                  aria-pressed={topupCarrier?.id === c.id}
+                  onClick={() => {
+                    setTopupCarrier(c);
+                    setTopupError(null);
+                  }}
+                  className={`flex min-h-16 items-center gap-3 rounded-xl bg-card p-4 text-left shadow-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${topupCarrier?.id === c.id ? "ring-2 ring-primary" : "hover:ring-2 hover:ring-primary/40"}`}
+                >
+                  <span className={`grid size-10 shrink-0 place-items-center rounded-xl ${ICON_TONE.topup}`}><CategoryIcon name="topup" /></span>
+                  <span className="min-w-0">
+                    <span className="block font-semibold text-foreground">{c.name}</span>
+                    {wallet && (
+                      <span className={`block text-xs tabular-nums ${wallet.is_initialized ? "text-muted-foreground" : "text-warning"}`}>
+                        {wallet.is_initialized ? `คงเหลือ ฿${(wallet.balance ?? 0).toLocaleString("th-TH")}` : "ยังไม่ตั้งยอด"}
+                      </span>
+                    )}
+                  </span>
+                </button>
+              );
+            })}
           </div>
           {topupCarrier && (
-            <div className="flex flex-wrap items-end gap-3 rounded-xl bg-card p-4 shadow-card">
-              <label className="flex flex-col gap-1.5">
-                <span className="text-sm font-medium text-foreground">ยอดเติม {topupCarrier.name} (บาท)</span>
-                <input
-                  autoFocus
-                  type="number"
-                  inputMode="decimal"
-                  value={topupAmount}
-                  onChange={(e) => setTopupAmount(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && submitTopup()}
-                  data-testid="topup-amount"
-                  className="h-11 w-40 rounded-xl border border-input bg-card px-3.5 font-mono text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40"
-                />
-              </label>
-              <button type="button" onClick={submitTopup} data-testid="topup-add" className="h-11 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary/85">
-                เพิ่มลงบิล
-              </button>
-              <button type="button" onClick={() => setTopupCarrier(null)} className="h-11 rounded-full px-4 text-sm font-semibold text-muted-foreground hover:bg-muted">
-                ยกเลิก
-              </button>
+            <div className="flex flex-col gap-3 rounded-xl bg-card p-4 shadow-card">
+              <div className="flex flex-wrap gap-2">
+                {TOPUP_QUICK_AMOUNTS.map((chip) => {
+                  const isActive = Number(topupAmount) === chip;
+                  return (
+                    <button
+                      key={chip}
+                      type="button"
+                      onClick={() => {
+                        setTopupAmount(String(chip));
+                        setTopupError(null);
+                      }}
+                      className={`h-9 rounded-full border px-3.5 font-mono text-sm font-semibold transition-colors ${
+                        isActive
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-border bg-muted/60 text-foreground hover:bg-accent hover:text-accent-foreground"
+                      }`}
+                    >
+                      ฿{chip}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex flex-wrap items-end gap-3">
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-sm font-medium text-foreground">ยอดเติม {topupCarrier.name} (บาท)</span>
+                  <input
+                    autoFocus
+                    type="number"
+                    inputMode="decimal"
+                    value={topupAmount}
+                    onChange={(e) => {
+                      setTopupAmount(e.target.value);
+                      if (topupError) setTopupError(null);
+                    }}
+                    onKeyDown={(e) => e.key === "Enter" && submitTopup()}
+                    data-testid="topup-amount"
+                    className="h-11 w-40 rounded-xl border border-input bg-card px-3.5 font-mono text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40"
+                  />
+                </label>
+                <button type="button" onClick={submitTopup} data-testid="topup-add" className="h-11 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary/85">
+                  เพิ่มลงบิล
+                </button>
+                <button type="button" onClick={() => { setTopupCarrier(null); setTopupError(null); }} className="h-11 rounded-full px-4 text-sm font-semibold text-muted-foreground hover:bg-muted">
+                  ยกเลิก
+                </button>
+              </div>
+              {topupError && (
+                <p role="alert" data-testid="topup-error" className="rounded-xl bg-danger-bg px-3.5 py-2 text-sm font-semibold text-danger">
+                  {topupError}
+                </p>
+              )}
             </div>
           )}
         </section>
@@ -196,7 +262,7 @@ export function Catalog({
                     <button
                       key={item.id}
                       type="button"
-                      onClick={() => onAddCatalog(item)}
+                      onClick={() => onSelectTopProduct(item)}
                       className="flex h-11 max-w-64 items-center gap-2 rounded-full border border-border bg-card pr-4 pl-1.5 text-sm font-medium text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                     >
                       <span className={`grid size-8 shrink-0 place-items-center rounded-full ${ICON_TONE[icon]}`}>

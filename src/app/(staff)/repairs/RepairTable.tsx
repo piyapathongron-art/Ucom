@@ -9,17 +9,22 @@ import Link from "next/link";
 
 function Row({
   row,
+  cashActive,
+  cashReady,
   onSetStatus,
   onSetPartCost,
   onCloseJob,
+  onReload,
 }: {
   row: RepairRow;
+  cashActive: boolean;
+  cashReady: boolean;
   onSetStatus: (id: string, status: string) => Promise<void>;
   onSetPartCost: (id: string, cost: string, paidFrom: PartPaidFrom) => Promise<boolean>;
   onCloseJob: (id: string, payload: CloseJobPayload) => Promise<boolean>;
+  onReload: () => void;
 }) {
   const {
-    cash,
     partCostDraft,
     setPartCostDraft,
     partPaidFrom,
@@ -30,6 +35,8 @@ function Row({
     setShowAbandonConfirm,
     showCloseDialog,
     setShowCloseDialog,
+    showEditDialog,
+    setShowEditDialog,
     savingPartCost,
     canSavePartCost,
     settingStatus,
@@ -39,7 +46,7 @@ function Row({
     prevStep,
     handleSetStatus,
     handleSavePartCost,
-  } = useRepairRowActions({ row, onSetStatus, onSetPartCost });
+  } = useRepairRowActions({ row, cashActive, cashReady, onSetStatus, onSetPartCost });
 
   return (
     <>
@@ -48,7 +55,14 @@ function Row({
         <td>
           <div data-testid={`repair-customer-${row.id}`}>
             <div className="text-sm font-semibold">{row.customer_name}</div>
-            {row.customer_phone && <div className="text-sm text-muted-foreground tabular-nums">{row.customer_phone}</div>}
+            {row.customer_phone && (
+              <a
+                href={`tel:${row.customer_phone.replace(/[^\d+]/g, "")}`}
+                className="text-sm text-primary underline underline-offset-2 hover:text-primary/80 tabular-nums"
+              >
+                {row.customer_phone}
+              </a>
+            )}
           </div>
         </td>
         <td>
@@ -103,7 +117,7 @@ function Row({
                   <div className="mt-1 text-sm text-muted-foreground tabular-nums">
                     {new Date(row.part_paid_at).toLocaleDateString("th-TH", { dateStyle: "short" })}
                   </div>
-                  {cash.isActive ? <Link href="/cash" className={TEXT_LINK}>ให้เจ้าของแก้ไขพร้อมเหตุผล</Link> : <button
+                  {cashActive ? <Link href="/cash" className={TEXT_LINK}>ให้เจ้าของแก้ไขพร้อมเหตุผล</Link> : <button
                     type="button"
                     onClick={() => setIsEditingPartCost(true)}
                     data-testid={`repair-part-cost-edit-${row.id}`}
@@ -128,7 +142,7 @@ function Row({
                   />
                   <select aria-label="จ่ายค่าอะไหล่จาก" value={partPaidFrom} onChange={(e) => setPartPaidFrom(e.target.value as PartPaidFrom | "")} data-testid={`repair-part-paid-from-${row.id}`} className="ucom-field px-3 text-sm">
                     <option value="">วิธีจ่าย</option>
-                    {cash.isActive ? <><option value="drawer">เงินเก๊ะ</option><option value="pending">เงินรอฝาก</option></> : <option value="cash">เงินสด</option>}
+                    {cashActive ? <><option value="drawer">เงินเก๊ะ</option><option value="pending">เงินรอฝาก</option></> : <option value="cash">เงินสด</option>}
                     <option value="transfer">โอน</option>
                   </select>
                   <button
@@ -170,6 +184,14 @@ function Row({
               </button>
               <button
                 type="button"
+                onClick={() => setShowEditDialog(true)}
+                data-testid={`repair-edit-${row.id}`}
+                className="ucom-secondary px-4"
+              >
+                แก้ไขข้อมูลงาน
+              </button>
+              <button
+                type="button"
                 onClick={() => setShowAbandonConfirm(true)}
                 data-testid={`repair-abandon-${row.id}`}
                 className={ABANDON_LINK}
@@ -180,10 +202,13 @@ function Row({
                 row={row}
                 showClose={showCloseDialog}
                 showAbandon={showAbandonConfirm}
+                showEdit={showEditDialog}
                 onCloseClose={() => setShowCloseDialog(false)}
                 onCloseAbandon={() => setShowAbandonConfirm(false)}
+                onCloseEdit={() => setShowEditDialog(false)}
                 onCloseJob={onCloseJob}
                 onAbandon={() => handleSetStatus("abandoned")}
+                onEdited={onReload}
               />
             </div>
           )}
@@ -211,14 +236,20 @@ export function RepairTableHead() {
 
 export function RepairTable({
   rows,
+  cashActive,
+  cashReady,
   onSetStatus,
   onSetPartCost,
   onCloseJob,
+  onReload,
 }: {
   rows: RepairRow[];
+  cashActive: boolean;
+  cashReady: boolean;
   onSetStatus: (id: string, status: string) => Promise<void>;
   onSetPartCost: (id: string, cost: string, paidFrom: PartPaidFrom) => Promise<boolean>;
   onCloseJob: (id: string, payload: CloseJobPayload) => Promise<boolean>;
+  onReload: () => void;
 }) {
   return (
     <>
@@ -230,9 +261,12 @@ export function RepairTable({
               <Row
                 key={row.id}
                 row={row}
+                cashActive={cashActive}
+                cashReady={cashReady}
                 onSetStatus={onSetStatus}
                 onSetPartCost={onSetPartCost}
                 onCloseJob={onCloseJob}
+                onReload={onReload}
               />
             ))}
           </tbody>
@@ -243,9 +277,12 @@ export function RepairTable({
           <RepairRowCard
             key={row.id}
             row={row}
+            cashActive={cashActive}
+            cashReady={cashReady}
             onSetStatus={onSetStatus}
             onSetPartCost={onSetPartCost}
             onCloseJob={onCloseJob}
+            onReload={onReload}
           />
         ))}
       </div>

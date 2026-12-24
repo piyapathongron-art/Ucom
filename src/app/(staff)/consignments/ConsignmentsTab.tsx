@@ -10,17 +10,7 @@ import { createClient } from "@/lib/supabase/client";
 import { ConsignActionDialog, ConsignOpenDialog } from "./ConsignDialogs";
 import { fmt, statusLabel, type Action, type ActionValues, type CaseRow, type Direction, type OpenValues } from "./consignTypes";
 import { cashStatus, cashWrite, getReceivingDevice, getReceivingDeviceToken, receiptDevice } from "@/lib/cash/client";
-import { GENERIC_ERROR, toThaiError } from "@/lib/errors";
-
-// Show the real cause when we know it: a Thai RPC message (duplicate IMEI, share ≥ price, paused
-// receiving) or a Thai error from the cash client (not the receiving device, an unconfirmed cash
-// operation). Anything else, such as a network failure, keeps the "refresh and check" advice.
-function consignError(error: unknown, fallback: string): string {
-  const fromRpc = toThaiError(error);
-  if (fromRpc !== GENERIC_ERROR) return fromRpc;
-  if (error instanceof Error && !("code" in error) && /^[฀-๿]/.test(error.message)) return error.message;
-  return fallback;
-}
+import { toSafeUserError } from "@/lib/errors";
 
 const PAGE_SIZE = 25;
 
@@ -97,11 +87,11 @@ export function ConsignmentsTab({ direction, isOpenDialog, onOpenDialogClose }: 
         setTotal(result.count ?? 0);
         setLoadError(null);
       })
-      .catch(() => {
+      .catch((error) => {
         if (!isCurrent || requestId !== loadRequest.current) return;
         setRows([]);
         setTotal(0);
-        setLoadError("โหลดข้อมูลฝากขายไม่สำเร็จ กรุณาลองใหม่หลังเปิดใช้งานฐานข้อมูลรุ่นล่าสุด");
+        setLoadError(toSafeUserError(error, "โหลดข้อมูลฝากขายไม่สำเร็จ กรุณาลองใหม่หลังเปิดใช้งานฐานข้อมูลรุ่นล่าสุด"));
       })
       .finally(() => { if (isCurrent && requestId === loadRequest.current) setIsLoading(false); });
     return () => { isCurrent = false; };
@@ -123,7 +113,7 @@ export function ConsignmentsTab({ direction, isOpenDialog, onOpenDialogClose }: 
         if (result.error) throw result.error;
       }
     } catch (error) {
-      toast.error(consignError(error, direction === "out"
+      toast.error(toSafeUserError(error, direction === "out"
         ? "ยังยืนยันผลฝากออกไม่ได้ กรุณารีเฟรชหน้าและตรวจว่า IMEI เป็นเครื่องซื้อขาดที่มีต้นทุน"
         : "ยังยืนยันผลรับฝากไม่ได้ กรุณารีเฟรชหน้าและตรวจ IMEI ที่อาจซ้ำกัน"), { duration: Infinity });
       return false;
@@ -154,7 +144,7 @@ export function ConsignmentsTab({ direction, isOpenDialog, onOpenDialogClose }: 
               : await cashWrite(`consign_pay:${caseId}`, "consign_pay", { id: caseId, fund: values.fund }, () => supabase.rpc("rpc_consignment_pay_in", { p_id: caseId, p_payment_method: paymentMethod }), values.operationId);
       if (result.error) throw result.error;
     } catch (error) {
-      toast.error(consignError(error, "ยังยืนยันผลไม่ได้ กรุณารีเฟรชสถานะก่อนลองอีกครั้ง"), { duration: Infinity });
+      toast.error(toSafeUserError(error, "ยังยืนยันผลไม่ได้ กรุณารีเฟรชสถานะก่อนลองอีกครั้ง"), { duration: Infinity });
       return false;
     }
     toast.success("บันทึกรายการฝากขายแล้ว");

@@ -28,7 +28,17 @@ function methodText(l: Ledger, row: Row) {
 
 // The phone card renders this without test IDs, so each ID stays unique on the page.
 function RowAction({ l, row, withTestIds }: { l: Ledger; row: Row; withTestIds: boolean }) {
-  if (l.cash.isActive) return <Link href="/cash" className="inline-flex min-h-10 items-center text-sm font-semibold text-primary underline underline-offset-2">แก้ไขพร้อมเหตุผล</Link>;
+  if (l.cash.isActive) {
+    const sourceTable = l.tab === "expense" ? "expenses" : "shop_income";
+    return (
+      <Link
+        href={`/cash?correct=${sourceTable}:${row.id}`}
+        className="inline-flex min-h-10 items-center text-sm font-semibold text-primary underline underline-offset-2"
+      >
+        แก้ไขพร้อมเหตุผล
+      </Link>
+    );
+  }
   if (!l.cash.isReady) return <span className="text-sm text-muted-foreground">กำลังตรวจสถานะเงินสด</span>;
   if (l.deleteConfirmId === row.id) return <>
     <button type="button" onClick={() => void l.deleteEntry(row.id)} data-testid={withTestIds ? `expense-delete-confirm-${row.id}` : undefined} className="h-10 rounded-full bg-danger px-4 text-sm font-bold text-on-accent">ยืนยันลบ</button>

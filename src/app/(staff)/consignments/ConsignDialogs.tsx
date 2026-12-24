@@ -1,9 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Modal } from "@/app/_components/Modal";
+import { Badge } from "@/components/ui/badge";
+import { createClient } from "@/lib/supabase/client";
 import { actionLabel, fmt, money, type Action, type ActionValues, type CaseRow, type Direction, type OpenValues } from "./consignTypes";
-import { useCashStatus } from "@/lib/cash/useCashStatus";
+import { useCashMeta } from "@/lib/cash/useCashStatus";
 import { FundSelect } from "@/lib/cash/FundSelect";
 import { parseMoney } from "@/lib/cash/money";
 import type { CashPaymentFund } from "@/lib/cash/types";
@@ -14,9 +16,17 @@ const moneyField = `${field} font-semibold tabular-nums`;
 const lbl = "flex flex-col gap-1.5 text-sm font-semibold text-foreground";
 const errorText = "rounded-xl bg-danger-bg px-4 py-3 text-sm font-semibold text-danger";
 
-function Total({ label, value }: { label: string; value: string }) {
+type PurchasedDevice = {
+  id: string;
+  name: string;
+  code: string;
+  price: number | null;
+  cost: number | null;
+};
+
+function Total({ label, value, testId }: { label: string; value: string; testId?: string }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-accent px-4 py-3">
+    <div data-testid={testId} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-accent px-4 py-3">
       <span className="font-semibold text-accent-foreground">{label}</span>
       <span className="text-xl font-bold tabular-nums text-primary">{value}</span>
     </div>
@@ -33,9 +43,58 @@ export function ConsignOpenDialog({ direction, onClose, onSubmit }: {
   const [modelName, setModelName] = useState("");
   const [counterparty, setCounterparty] = useState("");
   const [listedPrice, setListedPrice] = useState("");
+  const [pickerQuery, setPickerQuery] = useState("");
+  const [devices, setDevices] = useState<PurchasedDevice[]>([]);
+  const [devicesLoading, setDevicesLoading] = useState(direction === "out");
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const isOut = direction === "out";
+
+  useEffect(() => {
+    if (!isOut) return;
+    let isCurrent = true;
+    const supabase = createClient();
+    Promise.resolve(
+      supabase
+        .from("v_pos_stock")
+        .select("id, name, code, price, cost")
+        .eq("kind", "device")
+        .eq("acquisition", "purchased")
+        .eq("status", "in_stock")
+        .order("name")
+        .limit(200),
+    )
+      .then(({ data }) => {
+        if (!isCurrent) return;
+        const rows = (data ?? [])
+          .filter((d): d is { id: string; name: string; code: string; price: number | null; cost: number | null } => Boolean(d.id && d.code))
+          .map((d) => ({ id: d.id, name: d.name ?? "-", code: d.code, price: d.price, cost: d.cost }));
+        setDevices(rows);
+      })
+      .catch(() => {
+        if (isCurrent) setDevices([]);
+      })
+      .finally(() => {
+        if (isCurrent) setDevicesLoading(false);
+      });
+    return () => {
+      isCurrent = false;
+    };
+  }, [isOut]);
+
+  const filteredDevices = useMemo(() => {
+    const q = pickerQuery.trim().toLowerCase();
+    if (!q) return devices;
+    return devices.filter((d) => d.name.toLowerCase().includes(q) || d.code.toLowerCase().includes(q));
+  }, [devices, pickerQuery]);
+
+  function pickDevice(device: PurchasedDevice) {
+    setImei(device.code);
+    if (device.price !== null && Number.isFinite(device.price)) {
+      setListedPrice(String(device.price));
+    }
+    setFormError(null);
+  }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -65,6 +124,61 @@ export function ConsignOpenDialog({ direction, onClose, onSubmit }: {
     >
       <form id="consign-open-form" onSubmit={(e) => void submit(e)} className="flex flex-col gap-4">
         <p className="rounded-xl bg-accent px-4 py-3 text-sm text-accent-foreground">ยังไม่กำหนดส่วนแบ่งจนกว่าจะมีการขายจริง</p>
+        {isOut && (
+          <div className="flex flex-col gap-2 rounded-xl border border-border bg-muted/50 p-3">
+            <label className="flex flex-col gap-1.5 text-sm font-semibold text-foreground">
+              <span>เลือกจากเครื่องในคลัง (ซื้อขาด)</span>
+              <input
+                type="search"
+                data-testid="consign-device-picker-search"
+                placeholder="ค้นหารุ่นหรือเลขเครื่องในคลัง..."
+                value={pickerQuery}
+                onChange={(e) => setPickerQuery(e.target.value)}
+                disabled={saving}
+                className="ucom-field h-10 w-full px-3.5 text-sm"
+              />
+            </label>
+            {devicesLoading ? (
+              <p className="py-1 text-xs text-muted-foreground">กำลังโหลดรายการเครื่องในคลัง...</p>
+            ) : filteredDevices.length === 0 ? (
+              <p className="py-1 text-xs text-muted-foreground">
+                {devices.length === 0 ? "ไม่พบเครื่องซื้อขาดในคลัง — กรอกหรือสแกน IMEI ด้านล่างได้" : "ไม่พบเครื่องที่ตรงคำค้น"}
+              </p>
+            ) : (
+              <ul data-testid="consign-device-picker-list" className="max-h-40 space-y-1 overflow-y-auto pr-1">
+                {filteredDevices.map((device) => {
+                  const isSelected = imei.trim() === device.code;
+                  const missingCost = device.cost === null;
+                  return (
+                    <li key={device.id}>
+                      <button
+                        type="button"
+                        disabled={saving || missingCost}
+                        data-testid={`consign-pick-device-${device.id}`}
+                        onClick={() => pickDevice(device)}
+                        className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs transition-colors focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 ${
+                          isSelected ? "bg-accent text-accent-foreground ring-1 ring-primary" : "bg-card text-foreground hover:bg-accent/60"
+                        }`}
+                      >
+                        <span className="min-w-0">
+                          <span className="block truncate font-semibold">{device.name}</span>
+                          <span className="block tabular-nums text-muted-foreground">{device.code}</span>
+                        </span>
+                        <span className="flex shrink-0 items-center gap-1.5">
+                          {missingCost ? (
+                            <Badge variant="warning">ยังไม่มีต้นทุน</Badge>
+                          ) : (
+                            <span className="font-semibold tabular-nums">{fmt(device.price)}</span>
+                          )}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        )}
         <label className={lbl}><span>IMEI</span><input className={`${field} tabular-nums`} inputMode="numeric" autoComplete="off" value={imei} onChange={(e) => setImei(e.target.value)} disabled={saving} /></label>
         {!isOut && <label className={lbl}><span>รุ่นเครื่อง</span><input className={field} value={modelName} onChange={(e) => setModelName(e.target.value)} disabled={saving} /></label>}
         <label className={lbl}><span>{isOut ? "ร้านที่รับฝาก" : "เจ้าของเครื่อง"}</span><input className={field} value={counterparty} onChange={(e) => setCounterparty(e.target.value)} disabled={saving} /></label>
@@ -87,16 +201,18 @@ export function ConsignActionDialog({ row, action, onClose, onSubmit }: {
   const [paymentMethod, setPaymentMethod] = useState<"cash" | "transfer">("cash");
   const [fund, setFund] = useState<CashPaymentFund>("drawer");
   const [operationId] = useState(() => crypto.randomUUID());
-  const cash = useCashStatus();
+  const cash = useCashMeta();
   const [receivingAccount, setReceivingAccount] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const needsPrice = action === "report" || action === "sell";
   const needsMethod = action === "settle" || action === "sell" || action === "pay";
-  // Live preview of what the shop keeps (price − share); shown only when both numbers parse.
+  // Live net preview (price − share); warns immediately if share exceeds allowed bound.
   const previewPrice = money(salePrice);
   const previewShare = money(partnerShare);
-  const preview = Number.isFinite(previewPrice) && Number.isFinite(previewShare) && previewShare <= previewPrice ? previewPrice - previewShare : null;
+  const hasBothNumbers = Number.isFinite(previewPrice) && previewPrice > 0 && Number.isFinite(previewShare) && previewShare >= 0;
+  const shareInvalid = hasBothNumbers && (action === "report" ? previewShare >= previewPrice : previewShare > previewPrice);
+  const preview = hasBothNumbers && !shareInvalid ? previewPrice - previewShare : null;
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -135,15 +251,26 @@ export function ConsignActionDialog({ row, action, onClose, onSubmit }: {
           <span className="font-bold tabular-nums">{fmt(row.listed_price)}</span>
         </div>
         {action === "return" && <p className="rounded-xl bg-warning-bg px-4 py-3 text-sm font-semibold text-warning">ยืนยันว่าได้รับเครื่องคืนจริง การคืนเครื่องปิดรายการฝากนี้และย้อนสถานะกลับไม่ได้</p>}
-        {action === "settle" && <Total label="คู่ค้าต้องโอน/ส่งเงินเต็มยอดในครั้งเดียว" value={fmt(row.receivable_amount)} />}
-        {action === "pay" && <Total label="ยืนยันจ่ายเจ้าของเครื่อง" value={fmt(row.partner_share)} />}
+        {action === "settle" && <Total label="ยอดสุทธิที่คู่ค้าต้องโอน/ส่งเงินเต็มยอด" value={fmt(row.receivable_amount)} testId="consign-net-preview" />}
+        {action === "pay" && <Total label="ยอดสุทธิที่ต้องจ่ายเจ้าของเครื่อง" value={fmt(row.partner_share)} testId="consign-net-preview" />}
         {needsPrice && (
           <div className="grid gap-3 sm:grid-cols-2">
             <label className={lbl}><span>ราคาที่ขายจริง</span><input className={moneyField} type="number" min="0.01" step="0.01" inputMode="decimal" value={salePrice} onChange={(e) => setSalePrice(e.target.value)} /></label>
             <label className={lbl}><span>{action === "report" ? "ส่วนแบ่งคู่ค้า" : "ยอดที่ต้องจ่ายเจ้าของเครื่อง"}</span><input className={moneyField} type="number" min="0" step="0.01" inputMode="decimal" value={partnerShare} onChange={(e) => setPartnerShare(e.target.value)} /></label>
           </div>
         )}
-        {needsPrice && preview !== null && <Total label={action === "report" ? "ร้านจะได้รับเต็มยอด" : "ร้านได้หลังจ่ายเจ้าของ"} value={fmt(preview)} />}
+        {needsPrice && preview !== null && (
+          <Total
+            label={action === "report" ? "ยอดสุทธิที่ร้านจะได้รับ" : "ยอดสุทธิของร้านหลังจ่ายเจ้าของ"}
+            value={fmt(preview)}
+            testId="consign-net-preview"
+          />
+        )}
+        {needsPrice && shareInvalid && (
+          <p role="status" className="rounded-xl bg-warning-bg px-4 py-2.5 text-sm font-semibold text-warning">
+            {action === "report" ? "ส่วนแบ่งคู่ค้าต้องน้อยกว่าราคาที่ขายจริง" : "ยอดจ่ายเจ้าของเครื่องต้องไม่เกินราคาที่ขายจริง"}
+          </p>
+        )}
         {action === "report" && <p className="text-sm text-muted-foreground">ขั้นถัดไป: กด “รับเงิน” เมื่อคู่ค้าโอนหรือส่งเงินเต็มยอดในครั้งเดียว ส่วนแบ่งต้องน้อยกว่าราคาขาย</p>}
         {needsMethod && (
           <div className="grid gap-3 sm:grid-cols-2">

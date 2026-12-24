@@ -119,9 +119,16 @@ export function ReportBills({ from, to }: { from: string; to: string }) {
                 <Fragment key={bill.id}>
                   <tr
                     data-testid={`report-bill-${bill.id}`}
+                    tabIndex={0}
                     onClick={toggle}
+                    onKeyDown={(event) => {
+                      if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
+                        event.preventDefault();
+                        toggle();
+                      }
+                    }}
                     aria-expanded={isOpen}
-                    className={`cursor-pointer ${isOpen ? "bg-accent shadow-[inset_3px_0_0_var(--primary)]" : "hover:bg-muted"}`}
+                    className={`cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary ${isOpen ? "bg-accent shadow-[inset_3px_0_0_var(--primary)]" : "hover:bg-muted"}`}
                   >
                     <td data-testid="bill-no" className="font-semibold tabular-nums">
                       <button type="button" aria-expanded={isOpen} onClick={(event) => { event.stopPropagation(); toggle(); }} className="min-h-10 rounded-md text-left focus-visible:outline-2 focus-visible:outline-primary">

@@ -1,4 +1,5 @@
 import type { Json } from "../types/database";
+import { CashUserError } from "../errors.ts";
 
 export const CASH_OPERATION_KEY = "ucom-cash-operation-v2:";
 export const CASH_OPERATION_EVENT = "ucom-cash-operation-change";
@@ -9,11 +10,22 @@ export const canonicalIntent = (value: unknown): string => {
   if (value && typeof value === "object") return `{${Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([key, item]) => `${JSON.stringify(key)}:${canonicalIntent(item)}`).join(",")}}`;
   return JSON.stringify(value) ?? "null";
 };
+function redactCashPayload(value: unknown): unknown {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+  const copy: Record<string, unknown> = { ...(value as Record<string, unknown>) };
+  delete copy.deviceToken;
+  if (copy.payload && typeof copy.payload === "object" && !Array.isArray(copy.payload)) {
+    const nested: Record<string, unknown> = { ...(copy.payload as Record<string, unknown>) };
+    delete nested.receiving_token;
+    copy.payload = nested;
+  }
+  return copy;
+}
 export function validatesCashProof(proof: unknown, intent: Pick<CashIntent, "id" | "actorId" | "epoch" | "action" | "payload">, result?: unknown): boolean {
   if (!proof || typeof proof !== "object" || Array.isArray(proof)) return false;
   const record = proof as Record<string, unknown>;
   return Boolean(intent.actorId && record.operationId === intent.id && record.actorId === intent.actorId && record.epoch === intent.epoch
-    && record.action === intent.action && canonicalIntent(record.payload) === canonicalIntent(intent.payload)
+    && record.action === intent.action && canonicalIntent(redactCashPayload(record.payload)) === canonicalIntent(redactCashPayload(intent.payload))
     && (result === undefined || canonicalIntent(record.result) === canonicalIntent(result)));
 }
 export function parseCashIntent(raw: string | null, key: string): CashIntent | null {
@@ -23,7 +35,7 @@ export function parseCashIntent(raw: string | null, key: string): CashIntent | n
     if (!value || value.storageVersion !== 2 || value.status !== "unresolved" || typeof value.id !== "string" || !uuid.test(value.id)
       || key !== CASH_OPERATION_KEY + value.id || (value.actorId !== null && typeof value.actorId !== "string")
       || (value.actorId !== null && !uuid.test(value.actorId)) || (value.epoch !== null && !uuid.test(value.epoch))
-      || !["open", "handover", "handover_days", "return", "settle", "review", "evidence", "adjust", "correct", "reminder"].includes(value.action)
+      || !["open", "rebind_device", "handover", "handover_days", "return", "settle", "review", "evidence", "adjust", "correct", "reminder"].includes(value.action)
       || !value.payload || typeof value.payload !== "object" || Array.isArray(value.payload)) return null;
     return value;
   } catch { return null; }
@@ -66,12 +78,12 @@ export function saveCashIntent(intent: CashIntent): void {
   const key = CASH_OPERATION_KEY + intent.id;
   const raw = JSON.stringify(intent);
   localStorage.setItem(key, raw);
-  if (localStorage.getItem(key) !== raw) throw new Error("เก็บรายการเดิมไม่สำเร็จ ยังไม่ได้ส่งรายการ");
+  if (localStorage.getItem(key) !== raw) throw new CashUserError("เก็บรายการเดิมไม่สำเร็จ ยังไม่ได้ส่งรายการ");
   window.dispatchEvent(new Event(CASH_OPERATION_EVENT));
 }
 export function assertStoredCashIntent(intent: CashIntent): void {
   const key = CASH_OPERATION_KEY + intent.id;
-  if (canonicalIntent(parseCashIntent(localStorage.getItem(key), key)) !== canonicalIntent(intent)) throw new Error("รายการเดิมในเครื่องเปลี่ยนหรืออ่านไม่ได้ ต้องตรวจสอบก่อนส่ง");
+  if (canonicalIntent(parseCashIntent(localStorage.getItem(key), key)) !== canonicalIntent(intent)) throw new CashUserError("รายการเดิมในเครื่องเปลี่ยนหรืออ่านไม่ได้ ต้องตรวจสอบก่อนส่ง");
 }
 export function clearCashIntent(intent: CashIntent): void {
   const key = CASH_OPERATION_KEY + intent.id;
@@ -92,6 +104,6 @@ export function retireLegacyCashIntent(legacyStorage: Storage, intent: CashInten
   }
 }
 export async function withCashOperationLock<T>(id: string | null, work: () => Promise<T>): Promise<T> {
-  if (!navigator.locks?.request) throw new Error("เบราว์เซอร์นี้ล็อกรายการเงินไม่ได้ กรุณาใช้เบราว์เซอร์ที่รองรับ");
+  if (!navigator.locks?.request) throw new CashUserError("เบราว์เซอร์นี้ล็อกรายการเงินไม่ได้ กรุณาใช้เบราว์เซอร์ที่รองรับ");
   return navigator.locks.request("ucom-cash-receiving-v1", () => navigator.locks.request(id ? `ucom-cash-operation:${id}` : "ucom-cash-operation-creation-v2", work));
 }

@@ -2,21 +2,37 @@
 
 import { ConfirmDialog } from "@/app/_components/ConfirmDialog";
 import { CloseJobDialog, type CloseJobPayload } from "./CloseJobDialog";
+import { EditRepairDialog } from "./EditRepairDialog";
 import type { RepairRow } from "./types";
 
-// Shared by the desktop row and the mobile card. The abandon dialog deliberately shows no part cost:
-// staff cannot read it (ADR 0010).
-export function RepairDialogs({ row, showClose, showAbandon, onCloseClose, onCloseAbandon, onCloseJob, onAbandon }: {
+// Shared by the desktop row and the mobile card. The abandon dialog and edit dialog deliberately
+// show no part cost: staff cannot read it (ADR 0010, ADR 0026).
+export function RepairDialogs({
+  row,
+  showClose,
+  showAbandon,
+  showEdit,
+  onCloseClose,
+  onCloseAbandon,
+  onCloseEdit,
+  onCloseJob,
+  onAbandon,
+  onEdited,
+}: {
   row: RepairRow;
   showClose: boolean;
   showAbandon: boolean;
+  showEdit: boolean;
   onCloseClose: () => void;
   onCloseAbandon: () => void;
+  onCloseEdit: () => void;
   onCloseJob: (id: string, payload: CloseJobPayload) => Promise<boolean>;
   onAbandon: () => void;
+  onEdited: () => void;
 }) {
   return (
     <>
+      {showEdit && <EditRepairDialog row={row} onClose={onCloseEdit} onSaved={onEdited} />}
       {showClose && <CloseJobDialog row={row} onClose={onCloseClose} onSubmit={(payload) => onCloseJob(row.id, payload)} />}
       <ConfirmDialog
         open={showAbandon}
