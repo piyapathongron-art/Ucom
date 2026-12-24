@@ -26,4 +26,7 @@
 - `npx tsc --noEmit` & `npm run lint`: PASS (0 errors, 0 warnings)
 - `20/20` `*.check.mts`: PASS
 - `npm run build`: PASS (Next.js 16.3.0 Turbopack, 19/19 routes)
-- Authenticated browser walkthrough & prod migration apply (`20261224120000`): ⏭️ ยังไม่ได้ทำ (เปิดเป็น Draft PR stacked บน PR #28)
+- GitHub CI & Vercel Preview บน PR #28 และ PR #29: PASS 4/4 ทั้งคู่
+- Authenticated Browser Walkthrough (read-only ที่ `http://localhost:3015`, `1366×768`): PASS ครบ **10/10 หน้า** (`/report`, `/pos`, `/stock`, `/topup`, `/repairs`, `/consignments`, `/cash`, `/close-day`, `/expenses`, `/settings`) — `200 OK`, 0 console errors, 0 failed requests, 0 horizontal overflow, ADR 0033 Light Soft-Cards สะอาดทุกหน้า
+- Production Apply Runbook (`docs/pos/apply-2026-12-24/`): dry-run ผ่านบน local Supabase Postgres 17 — `01-preflight.sql` **6/6 `ok = t`**, `02-apply-p0-db-cash-security.sql` ผ่านใน 1 transaction, `03-readback.sql` **30/30 `ok = t`**
+- ยังไม่ทำ (R0): Apply migration `20261224120000` ลง prod DB และกด Ready & Merge PR #28 → PR #29
