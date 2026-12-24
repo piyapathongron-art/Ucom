@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { e2eEmail, e2ePassword } from "./env";
 
 async function globalTeardown(): Promise<void> {
   // Load environment variables from .env.local using Node builtin
@@ -22,8 +23,8 @@ async function globalTeardown(): Promise<void> {
   const supabaseAdmin = createClient(url, serviceRoleKey);
 
   const { error: authError } = await supabase.auth.signInWithPassword({
-    email: "admin@ucom.local",
-    password: "123456",
+    email: e2eEmail("admin"),
+    password: e2ePassword("admin"),
   });
 
   if (authError) {
