@@ -12,6 +12,7 @@ function NavIcon({ name }: { name: string }) {
   const paths: Record<string, ReactNode> = {
     pos: <path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 8H6.2M10 21h.01M17 21h.01" />,
     stock: <><path d="M21 8 12 3 3 8v8l9 5 9-5V8Z" /><path d="m3 8 9 5 9-5M12 13v8" /></>,
+    purchase: <><path d="M5 3h14v18H5z" /><path d="M12 7v7m-3-3 3 3 3-3M9 17h6" /></>,
     repair: <path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4 2.5-2.5Z" />,
     consignment: <><path d="M4 7h16v13H4z" /><path d="M8 7V5a4 4 0 0 1 8 0v2" /></>,
     topup: <><rect x="6" y="2" width="12" height="20" rx="1.5" /><path d="M11 19h2" /></>,

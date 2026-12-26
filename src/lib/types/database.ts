@@ -787,6 +787,270 @@ export type Database = {
           },
         ]
       }
+      purchase_bill_lines: {
+        Row: {
+          bill_id: string
+          cost_after: number | null
+          cost_before: number | null
+          device_unit_id: string | null
+          id: string
+          imei: string | null
+          kind: string
+          name: string
+          position: number
+          product_id: string | null
+          qty: number
+          qty_after: number | null
+          qty_before: number | null
+          unit_cost: number
+          unit_price: number
+        }
+        Insert: {
+          bill_id: string
+          cost_after?: number | null
+          cost_before?: number | null
+          device_unit_id?: string | null
+          id?: string
+          imei?: string | null
+          kind: string
+          name: string
+          position: number
+          product_id?: string | null
+          qty: number
+          qty_after?: number | null
+          qty_before?: number | null
+          unit_cost: number
+          unit_price: number
+        }
+        Update: {
+          bill_id?: string
+          cost_after?: number | null
+          cost_before?: number | null
+          device_unit_id?: string | null
+          id?: string
+          imei?: string | null
+          kind?: string
+          name?: string
+          position?: number
+          product_id?: string | null
+          qty?: number
+          qty_after?: number | null
+          qty_before?: number | null
+          unit_cost?: number
+          unit_price?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "purchase_bill_lines_bill_id_fkey"
+            columns: [
+              "bill_id"
+            ]
+            isOneToOne: false
+            referencedRelation: "purchase_bills"
+            referencedColumns: [
+              "id"
+            ]
+          },
+          {
+            foreignKeyName: "purchase_bill_lines_bill_id_fkey"
+            columns: [
+              "bill_id"
+            ]
+            isOneToOne: false
+            referencedRelation: "v_purchase_bills"
+            referencedColumns: [
+              "id"
+            ]
+          },
+          {
+            foreignKeyName: "purchase_bill_lines_device_unit_id_fkey"
+            columns: [
+              "device_unit_id"
+            ]
+            isOneToOne: false
+            referencedRelation: "device_units"
+            referencedColumns: [
+              "id"
+            ]
+          },
+          {
+            foreignKeyName: "purchase_bill_lines_device_unit_id_fkey"
+            columns: [
+              "device_unit_id"
+            ]
+            isOneToOne: false
+            referencedRelation: "v_sf_order_devices"
+            referencedColumns: [
+              "id"
+            ]
+          },
+          {
+            foreignKeyName: "purchase_bill_lines_device_unit_id_fkey"
+            columns: [
+              "device_unit_id"
+            ]
+            isOneToOne: false
+            referencedRelation: "v_sf_pending"
+            referencedColumns: [
+              "device_unit_id"
+            ]
+          },
+          {
+            foreignKeyName: "purchase_bill_lines_product_id_fkey"
+            columns: [
+              "product_id"
+            ]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: [
+              "id"
+            ]
+          },
+          {
+            foreignKeyName: "purchase_bill_lines_product_id_fkey"
+            columns: [
+              "product_id"
+            ]
+            isOneToOne: false
+            referencedRelation: "v_pos_top_products"
+            referencedColumns: [
+              "id"
+            ]
+          }
+        ]
+      }
+      purchase_bills: {
+        Row: {
+          bill_date: string
+          bill_no: string | null
+          cancel_reason: string | null
+          cancelled_at: string | null
+          cancelled_by: string | null
+          client_id: string
+          created_at: string
+          created_by: string | null
+          discount: number
+          due_date: string | null
+          id: string
+          note: string | null
+          shipping: number
+          supplier_id: string
+          total: number
+        }
+        Insert: {
+          bill_date: string
+          bill_no?: string | null
+          cancel_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          client_id: string
+          created_at?: string
+          created_by?: string | null
+          discount?: number
+          due_date?: string | null
+          id?: string
+          note?: string | null
+          shipping?: number
+          supplier_id: string
+          total: number
+        }
+        Update: {
+          bill_date?: string
+          bill_no?: string | null
+          cancel_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          client_id?: string
+          created_at?: string
+          created_by?: string | null
+          discount?: number
+          due_date?: string | null
+          id?: string
+          note?: string | null
+          shipping?: number
+          supplier_id?: string
+          total?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "purchase_bills_cancelled_by_fkey"
+            columns: [
+              "cancelled_by"
+            ]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: [
+              "id"
+            ]
+          },
+          {
+            foreignKeyName: "purchase_bills_created_by_fkey"
+            columns: [
+              "created_by"
+            ]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: [
+              "id"
+            ]
+          },
+          {
+            foreignKeyName: "purchase_bills_supplier_id_fkey"
+            columns: [
+              "supplier_id"
+            ]
+            isOneToOne: false
+            referencedRelation: "suppliers"
+            referencedColumns: [
+              "id"
+            ]
+          },
+          {
+            foreignKeyName: "purchase_bills_supplier_id_fkey"
+            columns: [
+              "supplier_id"
+            ]
+            isOneToOne: false
+            referencedRelation: "v_suppliers"
+            referencedColumns: [
+              "id"
+            ]
+          }
+        ]
+      }
+      suppliers: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          name: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          name: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "suppliers_created_by_fkey"
+            columns: [
+              "created_by"
+            ]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: [
+              "id"
+            ]
+          }
+        ]
+      }
       topup_carriers: {
         Row: {
           commission_rate: number
@@ -1206,6 +1470,151 @@ export type Database = {
         }
         Relationships: []
       }
+      v_purchase_bill_lines: {
+        Row: {
+          bill_date: string
+          bill_id: string
+          bill_no: string | null
+          device_unit_id: string | null
+          id: string
+          imei: string | null
+          is_locked: boolean | null
+          kind: string
+          name: string | null
+          position: number
+          product_id: string | null
+          qty: number
+          sell_price: number | null
+          sku: string | null
+          supplier_name: string
+          unit_cost: number
+          unit_price: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "purchase_bill_lines_bill_id_fkey"
+            columns: [
+              "bill_id"
+            ]
+            isOneToOne: false
+            referencedRelation: "purchase_bills"
+            referencedColumns: [
+              "id"
+            ]
+          },
+          {
+            foreignKeyName: "purchase_bill_lines_bill_id_fkey"
+            columns: [
+              "bill_id"
+            ]
+            isOneToOne: false
+            referencedRelation: "v_purchase_bills"
+            referencedColumns: [
+              "id"
+            ]
+          },
+          {
+            foreignKeyName: "purchase_bill_lines_device_unit_id_fkey"
+            columns: [
+              "device_unit_id"
+            ]
+            isOneToOne: false
+            referencedRelation: "device_units"
+            referencedColumns: [
+              "id"
+            ]
+          },
+          {
+            foreignKeyName: "purchase_bill_lines_device_unit_id_fkey"
+            columns: [
+              "device_unit_id"
+            ]
+            isOneToOne: false
+            referencedRelation: "v_sf_order_devices"
+            referencedColumns: [
+              "id"
+            ]
+          },
+          {
+            foreignKeyName: "purchase_bill_lines_device_unit_id_fkey"
+            columns: [
+              "device_unit_id"
+            ]
+            isOneToOne: false
+            referencedRelation: "v_sf_pending"
+            referencedColumns: [
+              "device_unit_id"
+            ]
+          },
+          {
+            foreignKeyName: "purchase_bill_lines_product_id_fkey"
+            columns: [
+              "product_id"
+            ]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: [
+              "id"
+            ]
+          },
+          {
+            foreignKeyName: "purchase_bill_lines_product_id_fkey"
+            columns: [
+              "product_id"
+            ]
+            isOneToOne: false
+            referencedRelation: "v_pos_top_products"
+            referencedColumns: [
+              "id"
+            ]
+          }
+        ]
+      }
+      v_purchase_bills: {
+        Row: {
+          bill_date: string
+          bill_no: string | null
+          cancel_reason: string | null
+          cancelled_at: string | null
+          created_at: string
+          created_by_name: string | null
+          device_count: number | null
+          discount: number
+          due_date: string | null
+          id: string
+          note: string | null
+          product_qty: number | null
+          search_text: string | null
+          shipping: number
+          supplier_id: string
+          supplier_name: string
+          total: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "purchase_bills_supplier_id_fkey"
+            columns: [
+              "supplier_id"
+            ]
+            isOneToOne: false
+            referencedRelation: "suppliers"
+            referencedColumns: [
+              "id"
+            ]
+          },
+          {
+            foreignKeyName: "purchase_bills_supplier_id_fkey"
+            columns: [
+              "supplier_id"
+            ]
+            isOneToOne: false
+            referencedRelation: "v_suppliers"
+            referencedColumns: [
+              "id"
+            ]
+          }
+        ]
+      }
       v_report_entries: {
         Row: {
           day: string | null
@@ -1364,6 +1773,22 @@ export type Database = {
           },
         ]
       }
+      v_suppliers: {
+        Row: {
+          id: string
+          name: string
+        }
+        Insert: {
+          id?: string | null
+          name?: string | null
+        }
+        Update: {
+          id?: string | null
+          name?: string | null
+        }
+        Relationships: [
+        ]
+      }
       v_topup_wallet_balance: {
         Row: {
           balance: number | null
@@ -1465,6 +1890,25 @@ export type Database = {
       rpc_delete_shop_expense: { Args: { p_id: string }; Returns: undefined }
       rpc_delete_shop_income: { Args: { p_id: string }; Returns: undefined }
       rpc_finance_device: { Args: { p_device_id: string }; Returns: undefined }
+      rpc_cancel_purchase_bill: {
+        Args: {
+          p_id: string
+          p_reason: string
+        }
+        Returns: undefined
+      }
+      rpc_receive_purchase_bill: {
+        Args: {
+          payload: Json
+        }
+        Returns: string
+      }
+      rpc_update_purchase_bill: {
+        Args: {
+          payload: Json
+        }
+        Returns: undefined
+      }
       rpc_receive_sf_order: { Args: { payload: Json }; Returns: string }
       rpc_record_sf_commission: {
         Args: {

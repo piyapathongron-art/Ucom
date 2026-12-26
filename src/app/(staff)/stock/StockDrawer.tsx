@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { Drawer } from "@/app/_components/Drawer";
 import { AddDeviceFields, readRecentModels, rememberModel } from "./AddDeviceFields";
 import { AddProductFields } from "./AddProductFields";
+import { PurchaseSource } from "./PurchaseSource";
 import { useStockDevice } from "./useStockDevice";
 import { QtyStepper } from "./QtyStepper";
 import { useStockRowEdit } from "./useStockRowEdit";
@@ -106,7 +107,7 @@ export function StockDrawer(props: DrawerProps) {
           </select>
         </label>
       ) : (
-        <p className="text-sm text-ink-muted">ที่มา: {ACQUISITION_LABEL[row.acquisition ?? ""] ?? row.acquisition}</p>
+        <p className="text-sm text-ink-muted">ที่มา: {ACQUISITION_LABEL[row.acquisition ?? ""] ?? row.acquisition}<PurchaseSource deviceId={id} /></p>
       )}
       {isProduct && canEditCarrier && (
         <label className="block">
