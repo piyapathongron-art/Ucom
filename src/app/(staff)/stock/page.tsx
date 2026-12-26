@@ -7,9 +7,10 @@ import { PageFrame } from "@/app/_components/PageFrame";
 import { EmptyState } from "@/app/_components/EmptyState";
 import { ErrorPanel } from "@/app/_components/ErrorPanel";
 import { SkeletonRows } from "@/app/_components/Skeleton";
-import { toThaiError } from "@/lib/errors";
+import { toSafeUserError } from "@/lib/errors";
 import { PaginationControls } from "@/app/_components/PaginationControls";
 import { orIlike, pageRange } from "@/lib/supabase/pagination";
+import { useBarcodeScanner } from "../pos/useBarcodeScanner";
 import { StockTable, StockTableHead } from "./StockTable";
 import { StockDrawer } from "./StockDrawer";
 import { STATUS_LABEL, type Carrier, type Category, type DeviceSave, type ProductSave, type StockKind, type StockRow } from "./types";
@@ -19,6 +20,7 @@ const STATUS_BY_KIND: Record<StockKind, string[]> = {
   device: ["in_stock", "consigned_out", "written_off"],
 };
 
+const LOW_STOCK_THRESHOLD = 3;
 const chip = "ucom-field h-10 px-3.5 text-sm";
 
 export default function StockPage() {
@@ -34,6 +36,7 @@ export default function StockPage() {
   const [kindFilter, setKindFilter] = useState<StockKind>("product");
   const [statusFilter, setStatusFilter] = useState("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
+  const [lowStockOnly, setLowStockOnly] = useState(false);
   const [drawer, setDrawer] = useState<{ kind: StockKind; row: StockRow | null } | null>(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
@@ -41,6 +44,7 @@ export default function StockPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const requestRef = useRef(0);
+  const scanBusyRef = useRef(false);
 
   async function loadStock() {
     const requestId = ++requestRef.current;
@@ -52,6 +56,10 @@ export default function StockPage() {
       if (searchFilter) query = query.or(searchFilter);
       query = query.eq("kind", kindFilter);
       if (kindFilter === "product" && categoryFilter !== "all") query = query.eq("category_name", categoryFilter);
+      if (kindFilter === "product" && lowStockOnly) {
+        query = query.lte("qty", LOW_STOCK_THRESHOLD);
+        if (statusFilter === "all") query = query.eq("status", "active");
+      }
       if (statusFilter !== "all") query = query.eq("status", statusFilter);
       const result = await query
         .order("name", { ascending: true })
@@ -77,13 +85,21 @@ export default function StockPage() {
       if (requestId !== requestRef.current) return;
       setRows([]);
       setTotal(0);
-      setError(toThaiError(loadError));
+      setError(toSafeUserError(loadError));
     } finally {
       if (requestId === requestRef.current) setIsLoading(false);
     }
   }
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("filter") === "low") {
+      Promise.resolve().then(() => {
+        setKindFilter("product");
+        setLowStockOnly(true);
+        setPage(1);
+      });
+    }
     supabase
       .from("categories")
       .select("*")
@@ -94,7 +110,7 @@ export default function StockPage() {
         if (data?.role !== "owner") return;
         setIsOwner(true);
         supabase.from("topup_carriers").select("id, name").order("name").then(({ data: carrierRows, error: carrierError }) => {
-          if (carrierError) toast.error(toThaiError(carrierError));
+          if (carrierError) toast.error(toSafeUserError(carrierError));
           else setCarriers(carrierRows ?? []);
         });
       });
@@ -105,13 +121,48 @@ export default function StockPage() {
   useEffect(() => {
     Promise.resolve().then(() => loadStock());
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, pageSize, kindFilter, statusFilter, categoryFilter, deferredSearch]);
+  }, [page, pageSize, kindFilter, statusFilter, categoryFilter, lowStockOnly, deferredSearch]);
+
+  useBarcodeScanner((code) => {
+    if (scanBusyRef.current) return;
+    scanBusyRef.current = true;
+    void (async () => {
+      try {
+        let found = rows.find((row) => row.code === code) ?? null;
+        if (!found) {
+          const { data, error: lookupError } = await supabase
+            .from("v_pos_stock")
+            .select("*")
+            .eq("code", code)
+            .limit(2);
+          if (lookupError) throw lookupError;
+          if ((data?.length ?? 0) > 1) {
+            setSearch(code);
+            setPage(1);
+            toast.info(`พบรหัส ${code} หลายรายการ กรุณาเลือกจากรายการ`);
+            return;
+          }
+          found = data?.[0] ?? null;
+        }
+        if (!found?.id || (found.kind !== "product" && found.kind !== "device")) {
+          toast.warning(`ไม่พบรหัส ${code} ในสต็อก`);
+          return;
+        }
+        setCostById((prev) => ({ ...prev, [found.id!]: found.cost }));
+        setDrawer({ kind: found.kind, row: found });
+      } catch (scanError) {
+        toast.error(toSafeUserError(scanError, `ค้นหารหัส ${code} ไม่สำเร็จ`));
+      } finally {
+        scanBusyRef.current = false;
+      }
+    })();
+  });
 
   // Runs one write RPC: Thai toast on failure, reload + optional success toast otherwise.
   async function run(call: PromiseLike<{ error: unknown }>, successMessage?: string) {
     const { error } = await call;
     if (error) {
-      toast.error(toThaiError(error), { duration: Infinity });
+      toast.error(toSafeUserError(error), { duration: Infinity });
       return false;
     }
     if (successMessage) toast.success(successMessage);
@@ -163,11 +214,12 @@ export default function StockPage() {
   function pickKind(kind: StockKind) {
     setKindFilter(kind);
     setStatusFilter("all");
+    if (kind === "device") setLowStockOnly(false);
     setPage(1);
   }
 
   const isProduct = kindFilter === "product";
-  const isFiltered = statusFilter !== "all" || categoryFilter !== "all" || search !== "";
+  const isFiltered = statusFilter !== "all" || categoryFilter !== "all" || search !== "" || lowStockOnly;
   const drawerRow = drawer?.row ?? null;
 
   return (
@@ -205,6 +257,21 @@ export default function StockPage() {
             </button>
           ))}
         </div>
+        {isProduct && (
+          <button
+            type="button"
+            onClick={() => { setLowStockOnly((v) => !v); setPage(1); }}
+            data-testid="stock-filter-low"
+            aria-pressed={lowStockOnly}
+            className={`h-10 rounded-full border px-4 text-sm font-semibold transition-colors ${
+              lowStockOnly
+                ? "border-warning bg-warning-bg text-warning"
+                : "border-border bg-card text-foreground hover:bg-muted"
+            }`}
+          >
+            ใกล้หมด / หมด (≤ 3)
+          </button>
+        )}
         {isProduct && (
           <select
             value={categoryFilter}
@@ -245,7 +312,7 @@ export default function StockPage() {
         <StockTable rows={rows} kind={kindFilter} canEditCost costById={costById} onOpen={(row) => setDrawer({ kind: kindFilter, row })} />
       ) : !error && (
         isFiltered
-          ? <EmptyState title="ไม่พบรายการตามตัวกรอง" onClearFilter={() => { setSearch(""); setStatusFilter("all"); setCategoryFilter("all"); setPage(1); }} />
+          ? <EmptyState title="ไม่พบรายการตามตัวกรอง" onClearFilter={() => { setSearch(""); setStatusFilter("all"); setCategoryFilter("all"); setLowStockOnly(false); setPage(1); }} />
           : <EmptyState title={isProduct ? "ยังไม่มีสินค้าในคลัง" : "ยังไม่มีเครื่องในคลัง"} hint="กดปุ่มมุมขวาบนเพื่อเพิ่มรายการแรก" />
       )}
       <PaginationControls

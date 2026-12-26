@@ -6,9 +6,10 @@ import type { CashExecuteResult, CashSnapshot, CashHandover } from "@/lib/cash/t
 import { validatesCashProof } from "@/lib/cash/operations";
 import type { Json } from "@/lib/types/database";
 import { isDefiniteCashError } from "@/lib/cash/errors";
-import { toThaiError } from "@/lib/errors";
+import { toSafeUserError } from "@/lib/errors";
 
-const actions = new Set(["open", "handover_days", "handover", "return", "settle", "review", "evidence", "adjust", "correct", "reminder"]);
+const actions = new Set(["open", "rebind_device", "handover_days", "handover", "return", "settle", "review", "evidence", "adjust", "correct", "reminder"]);
+const ownerOnlyActions = new Set(["open", "rebind_device", "review", "adjust", "correct", "reminder"]);
 
 async function member() {
   const supabase = await createClient();
@@ -31,19 +32,19 @@ export async function executeCash(id: string, epoch: string | null, action: stri
   try {
     const auth = await member();
     if (!auth || (actorId && actorId !== auth.user.id)) return { ok: false, ambiguous: true, message: "กรุณาเข้าสู่ระบบด้วยบัญชีผู้ทำรายการเดิม" };
-    if (!actions.has(action) || (!auth.isOwner && ["open", "review", "adjust", "correct", "reminder"].includes(action))) return { ok: false, ambiguous: true, message: "ไม่มีสิทธิ์ทำรายการนี้" };
+    if (!actions.has(action) || (!auth.isOwner && ownerOnlyActions.has(action))) return { ok: false, ambiguous: true, message: "ไม่มีสิทธิ์ทำรายการนี้" };
     const { data, error } = await auth.supabase.rpc("rpc_cash_execute", { p_operation_id: id, p_epoch: epoch, p_action: action, p_payload: payload });
     if (error) {
       const inspection = await auth.supabase.rpc("rpc_cash_operation_snapshot", { p_operation_id: id });
       const isRejected = isDefiniteCashError(error) && !inspection.error && inspection.data === null;
-      return { ok: false, ambiguous: !isRejected, rejected: isRejected, actorId: auth.user.id, id, message: error.code === "40001" ? "ยอดเปลี่ยนแล้ว รีเฟรชและนับเงินใหม่ก่อนทำรายการ" : toThaiError(error) };
+      return { ok: false, ambiguous: !isRejected, rejected: isRejected, actorId: auth.user.id, id, message: error.code === "40001" ? "ยอดเปลี่ยนแล้ว รีเฟรชและนับเงินใหม่ก่อนทำรายการ" : toSafeUserError(error) };
     }
     if (!data || typeof data !== "object" || Array.isArray(data) || typeof data.id !== "string") return { ok: false, ambiguous: true, message: "ยังยืนยันผลรายการเดิมไม่ได้" };
     const proof = await auth.supabase.rpc("rpc_cash_operation_snapshot", { p_operation_id: id });
     const record = proof.data;
     if (proof.error || !validatesCashProof(record, { id, actorId: auth.user.id, epoch, action, payload }, data)) return { ok: false, ambiguous: true, message: "ยังตรวจตัวตนและข้อมูลรายการเดิมไม่ได้" };
     const result = data as unknown as CashExecuteResult;
-    const titles: Record<string, string> = { handover_days: "นำเงินออกไปฝาก", handover: "นำเงินออกไปฝาก", settle: "แจ้งฝากเงินแล้ว · รอเจ้าของตรวจ", return: "คืนเงินนำฝากเข้าร้านแล้ว", review: "บันทึกผลตรวจหลักฐาน", evidence: "ส่งหลักฐานฝากเงินใหม่" };
+    const titles: Record<string, string> = { handover_days: "นำเงินออกไปฝาก", handover: "นำเงินออกไปฝาก", settle: "แจ้งฝากเงินแล้ว · รอเจ้าของตรวจ", return: "คืนเงินนำฝากเข้าร้านแล้ว", review: "บันทึกผลตรวจหลักฐาน", evidence: "ส่งหลักฐานฝากเงินใหม่", rebind_device: "เปลี่ยนเครื่องรับเงินหลัก" };
     const isSent = result.snapshot ? await pushCashSnapshot(result.snapshot, titles[action] ?? "เงินสดร้าน", false, id) : true;
     return { ok: true, ambiguous: false, actorId: auth.user.id, id, notificationSent: isSent, message: isSent ? "บันทึกแล้ว" : "บันทึกแล้ว แต่ส่ง LINE ไม่สำเร็จ สามารถส่งซ้ำได้" };
   } catch { return { ok: false, ambiguous: true, message: "ยังไม่ทราบผลรายการ กดลองซ้ำด้วยข้อมูลเดิมเพื่อป้องกันบันทึกซ้ำ" }; }

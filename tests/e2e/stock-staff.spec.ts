@@ -1,9 +1,10 @@
 import { test, expect } from '@playwright/test';
+import { e2ePassword } from './env';
 
 async function loginStaff(page: import('@playwright/test').Page) {
   await page.goto('/login');
   await page.locator('#username').fill('staff');
-  await page.locator('#password').fill('123456');
+  await page.locator('#password').fill(e2ePassword('staff'));
   await page.locator('button[type="submit"]').click();
   await page.waitForURL(url => !url.pathname.includes('/login'));
 }
@@ -59,7 +60,7 @@ test.describe('Stock — staff', () => {
   });
 
   test('receive an SF order (bulk device intake)', async ({ page }) => {
-    const orderNo = 'TEST-SF-' + Date.now();
+    const orderNo = 'ZZTEST-SF-' + Date.now();
     const imei = randomImei(2);
     const name = 'ZZTEST-SF-' + Date.now();
     await page.goto('/consignments?tab=sf');

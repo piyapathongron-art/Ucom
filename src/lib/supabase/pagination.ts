@@ -25,11 +25,16 @@ export async function fetchAllPages<T>(
 }
 
 export function escapedSearchTerm(value: string): string {
-  return value.trim().replace(/[\\%_,()]/g, (character) => `\\${character}`);
+  return value.trim().replace(/[\\%_]/g, (character) => `\\${character}`);
 }
 
+// PostgREST `.or(...)` requires double-quoting filter values containing reserved
+// characters (commas, parentheses, quotes, dots). Inside double quotes, `\` and `"`
+// must be escaped for PostgREST after LIKE wildcards (`\`, `%`, `_`) are escaped for Postgres.
 export function orIlike(fields: string[], value: string): string | null {
-  const term = escapedSearchTerm(value);
-  if (!term) return null;
-  return fields.map((field) => `${field}.ilike.%${term}%`).join(",");
+  if (fields.length === 0) return null;
+  const likeEscaped = escapedSearchTerm(value);
+  if (!likeEscaped) return null;
+  const escaped = likeEscaped.replace(/[\\"]/g, (character) => `\\${character}`);
+  return fields.map((field) => `${field}.ilike."%${escaped}%"`).join(",");
 }

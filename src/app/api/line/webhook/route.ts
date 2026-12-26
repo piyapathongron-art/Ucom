@@ -9,12 +9,22 @@ type JoinEvent = {
   message?: { type?: string; text?: string };
 };
 
+function logWebhookError(payload: Record<string, string | number | boolean | null>) {
+  console.error(JSON.stringify({ source: "line_webhook", ...payload }));
+}
+
 export async function POST(request: Request) {
   const secret = process.env.LINE_CHANNEL_SECRET;
   const token = process.env.LINE_CHANNEL_ACCESS_TOKEN;
   if (!secret || !token) return new Response(null, { status: 503 });
 
-  const raw = Buffer.from(await request.arrayBuffer());
+  let raw: Buffer;
+  try {
+    raw = Buffer.from(await request.arrayBuffer());
+  } catch (error) {
+    logWebhookError({ event: "read_body_error", error: error instanceof Error ? error.name : "unknown" });
+    return new Response(null, { status: 400 });
+  }
   const signature = request.headers.get("x-line-signature") ?? "";
   const expected = createHmac("sha256", secret).update(raw).digest();
   const received = Buffer.from(signature, "base64");
@@ -39,7 +49,10 @@ export async function POST(request: Request) {
     else {
       if (event.type !== "message" || event.message?.type !== "text" || typeof event.message.text !== "string" || event.message.text.trim() !== "/ฝากเงิน" || !process.env.LINE_GROUP_ID || event.source.groupId !== process.env.LINE_GROUP_ID) continue;
       const uri = depositEntryUrl(process.env.LINE_LIFF_ID, lineAppUrl());
-      if (!uri) return new Response(null, { status: 503 });
+      if (!uri) {
+        logWebhookError({ event: "deposit_entry_unavailable" });
+        return new Response(null, { status: 503 });
+      }
       messages = [{ type: "flex", altText: "ฝากเงินร้าน · เปิดฟอร์ม", contents: { type: "bubble", body: { type: "box", layout: "vertical", contents: [{ type: "text", text: "ฝากเงินร้าน", weight: "bold" }, { type: "text", text: "เปิดฟอร์มและเข้าสู่ระบบด้วยบัญชีร้าน เพื่อเลือกวันและแจ้งผลฝากพร้อมสลิป", wrap: true }] }, footer: { type: "box", layout: "vertical", contents: [{ type: "button", action: { type: "uri", label: "เปิดฟอร์มฝากเงิน", uri } }] } } }];
     }
     try {
@@ -49,8 +62,14 @@ export async function POST(request: Request) {
         body: JSON.stringify({ replyToken: event.replyToken, messages }),
         signal: AbortSignal.timeout(10000),
       });
-      if (!response.ok) return new Response(null, { status: 502 });
-    } catch { return new Response(null, { status: 502 }); }
+      if (!response.ok) {
+        logWebhookError({ event: "reply_failed", status: response.status, eventType: event.type ?? "unknown" });
+        return new Response(null, { status: 502 });
+      }
+    } catch (error) {
+      logWebhookError({ event: "reply_error", eventType: event.type ?? "unknown", error: error instanceof Error ? error.name : "unknown" });
+      return new Response(null, { status: 502 });
+    }
   }
   return new Response("OK");
 }

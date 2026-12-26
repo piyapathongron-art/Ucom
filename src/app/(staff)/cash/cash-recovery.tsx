@@ -4,8 +4,9 @@ import { useRouter } from "next/navigation";
 import { cashActor, executeCash, inspectCashOperation, resendCashSnapshot } from "./actions";
 import { TEXT_LINK } from "./cash-styles";
 import { CASH_OPERATION_EVENT, assertStoredCashIntent, validatesCashProof, clearCashIntent, refreshCashOperations, saveCashIntent, withCashOperationLock, type CashInvestigation } from "@/lib/cash/operations";
+import { CashUserError, toSafeUserError } from "@/lib/errors";
 
-const actionNames: Record<string, string> = { handover_days: "นำเงินออกไปฝาก", settle: "แจ้งฝากเงิน", return: "คืนเงินเข้าร้าน", evidence: "ส่งหลักฐานใหม่", review: "ตรวจหลักฐาน" };
+const actionNames: Record<string, string> = { handover_days: "นำเงินออกไปฝาก", settle: "แจ้งฝากเงิน", return: "คืนเงินเข้าร้าน", evidence: "ส่งหลักฐานใหม่", review: "ตรวจหลักฐาน", rebind_device: "ย้ายเครื่องรับเงินหลัก" };
 
 export default function CashRecovery() {
   const [entries, setEntries] = useState<CashInvestigation[]>([]);
@@ -30,13 +31,13 @@ export default function CashRecovery() {
         let intent = entry.intent!;
         assertStoredCashIntent(intent);
         const actorId = await cashActor();
-        if (!actorId) throw new Error("เข้าสู่ระบบด้วยบัญชีผู้ทำรายการเดิมก่อน");
+        if (!actorId) throw new CashUserError("เข้าสู่ระบบด้วยบัญชีผู้ทำรายการเดิมก่อน");
         if (!intent.actorId) {
           const proof = await inspectCashOperation(intent.id);
-          if (!validatesCashProof(proof, { ...intent, actorId })) throw new Error("รายการเก่ายังพิสูจน์เจ้าของคำขอไม่ได้ ต้องให้เจ้าของตรวจสอบ ห้ามสร้างคำขอทดแทน");
+          if (!validatesCashProof(proof, { ...intent, actorId })) throw new CashUserError("รายการเก่ายังพิสูจน์เจ้าของคำขอไม่ได้ ต้องให้เจ้าของตรวจสอบ ห้ามสร้างคำขอทดแทน");
           intent = { ...intent, actorId }; saveCashIntent(intent);
         }
-        if (actorId !== intent.actorId) throw new Error("รายการนี้เป็นของบัญชีอื่น กรุณาให้ผู้ทำรายการเดิมยืนยันผล");
+        if (actorId !== intent.actorId) throw new CashUserError("รายการนี้เป็นของบัญชีอื่น กรุณาให้ผู้ทำรายการเดิมยืนยันผล");
         const result = await executeCash(intent.id, intent.epoch, intent.action, intent.payload, intent.actorId);
         setMessage(result.message);
         if ((result.ok || ("rejected" in result && result.rejected)) && "id" in result && result.id === intent.id && "actorId" in result && result.actorId === actorId) {
@@ -44,7 +45,7 @@ export default function CashRecovery() {
           clearCashIntent(intent); router.refresh();
         }
       });
-    } catch (failure) { setMessage(failure instanceof Error ? failure.message : "ยังไม่ทราบผลรายการเดิม"); }
+    } catch (failure) { setMessage(toSafeUserError(failure, "ยังไม่ทราบผลรายการเดิม")); }
     finally { setIsBusy(false); }
   }
   async function resendAll() {
@@ -59,7 +60,7 @@ export default function CashRecovery() {
       }
       setNotifications(items => items.filter(id => localStorage.getItem(`ucom-cash-notification-v1:${id}`) !== null));
       setMessage(sent === notifications.length ? "ส่งแจ้ง LINE แล้ว" : skipped && !sent ? "ใช้บัญชีผู้ทำรายการเดิมเพื่อส่งการแจ้งเตือนซ้ำ" : `ส่งแล้ว ${sent} จาก ${notifications.length} รายการ ที่เหลือลองอีกครั้ง ยอดเงินบันทึกแล้ว`);
-    } catch (failure) { setMessage(failure instanceof Error ? failure.message : "ส่ง LINE ไม่สำเร็จ"); }
+    } catch (failure) { setMessage(toSafeUserError(failure, "ส่ง LINE ไม่สำเร็จ")); }
     finally { setIsBusy(false); }
   }
   if (!entries.length && !notifications.length && !message) return null;

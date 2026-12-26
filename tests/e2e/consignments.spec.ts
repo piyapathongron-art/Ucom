@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
-import { loginAs } from "./repairs-helpers";
+import { loginAs, SKIP_MONEY_WRITES } from "./repairs-helpers";
 
 test.use({ baseURL: "http://localhost:3002" });
 
@@ -79,6 +79,7 @@ test.afterAll(async () => {
 });
 
 test("outgoing and incoming consignment keep custody, sale and settlement separate", async ({ page }) => {
+  test.skip(...SKIP_MONEY_WRITES);
   test.setTimeout(120_000);
   await loginAs(page, "staff");
   const outImei = `${Date.now()}1`.slice(0, 15);
@@ -139,7 +140,8 @@ test("outgoing and incoming consignment returns restore custody once", async ({ 
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !anonKey) throw new Error("Missing Supabase test credentials");
   const staffApi = createClient(url, anonKey);
-  const auth = await staffApi.auth.signInWithPassword({ email: "staff@ucom.local", password: "123456" });
+  const { e2eEmail, e2ePassword } = await import("./env");
+  const auth = await staffApi.auth.signInWithPassword({ email: e2eEmail("staff"), password: e2ePassword("staff") });
   if (auth.error) throw auth.error;
   await loginAs(page, "staff");
 

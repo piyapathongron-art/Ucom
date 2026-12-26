@@ -6,9 +6,32 @@ export const GENERIC_ERROR = "เกิดข้อผิดพลาด กร�
 const THAI = /[฀-๿]/;
 const THAI_START = /^[฀-๿]/;
 
+export class UserFacingError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "UserFacingError";
+  }
+}
+
+export class CashUserError extends UserFacingError {
+  constructor(message: string) {
+    super(message);
+    this.name = "CashUserError";
+  }
+}
+
 export function toThaiError(error: unknown): string {
   if (typeof error !== "object" || error === null) return GENERIC_ERROR;
   const { code, message } = error as { code?: unknown; message?: unknown };
   if (typeof message !== "string") return GENERIC_ERROR;
   return (code === "P0001" && THAI.test(message)) || (code === "22023" && THAI_START.test(message)) ? message : GENERIC_ERROR;
+}
+
+export function toSafeUserError(error: unknown, fallback = GENERIC_ERROR): string {
+  if (error instanceof UserFacingError) {
+    const message = error.message.trim();
+    return message || fallback;
+  }
+  const thai = toThaiError(error);
+  return thai !== GENERIC_ERROR ? thai : fallback;
 }

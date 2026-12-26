@@ -5,9 +5,9 @@ import CashOverview from "./cash-overview";
 import CashDeposit from "./cash-deposit";
 
 export default async function CashContent({ searchParams, isCompact = false }: {
-  searchParams: Promise<{ handover?: string }>; isCompact?: boolean;
+  searchParams: Promise<{ handover?: string; correct?: string }>; isCompact?: boolean;
 }) {
-  const { handover } = await searchParams;
+  const { handover, correct } = await searchParams;
   const isUuid = Boolean(handover && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(handover));
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -19,5 +19,5 @@ export default async function CashContent({ searchParams, isCompact = false }: {
   const isShortView = isCompact || profile.role === "staff";
   const specific = isUuid && !isShortView ? await supabase.rpc("rpc_cash_handover", { p_handover_id: handover! }) : null;
   if (isShortView) return <CashDeposit status={data as unknown as CashStatus} userName={profile.display_name} />;
-  return <CashOverview status={data as unknown as CashStatus} userName={profile.display_name} focusedHandover={specific?.data as unknown as CashHandover | null} focusError={handover && (!isUuid || specific?.error || !specific?.data) ? "เปิดรายการนี้ไม่ได้ กรุณาตรวจลิงก์และสิทธิ์บัญชี" : undefined} />;
+  return <CashOverview status={data as unknown as CashStatus} userName={profile.display_name} focusedHandover={specific?.data as unknown as CashHandover | null} focusError={handover && (!isUuid || specific?.error || !specific?.data) ? "เปิดรายการนี้ไม่ได้ กรุณาตรวจลิงก์และสิทธิ์บัญชี" : undefined} initialCorrectSource={correct} />;
 }

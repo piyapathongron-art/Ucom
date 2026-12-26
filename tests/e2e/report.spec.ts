@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { loginAs, uniqueCustomer, uniqueDevice, findJobIdByCustomer } from "./repairs-helpers";
+import { loginAs, uniqueCustomer, uniqueDevice, findJobIdByCustomer, SKIP_MONEY_WRITES } from "./repairs-helpers";
 
 // The page buckets by Asia/Bangkok days, so the test has to agree with it or the row it
 // looks for is a day off for seven hours out of every twenty-four.
@@ -37,6 +37,7 @@ const COL_NET_PROFIT = 7;
 
 test.describe("Report", () => {
   test("an abandoned job lands as a negative repair profit, in red", async ({ browser }) => {
+    test.skip(...SKIP_MONEY_WRITES);
     const today = todayInBangkok();
 
     const ownerCtx = await browser.newContext();

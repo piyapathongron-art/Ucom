@@ -117,7 +117,16 @@ export function PendingList({
                         {recordError && (
                           <p role="alert" className="w-full text-sm font-semibold text-danger">{recordError}</p>
                         )}
-                        <div className="flex gap-2">
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            data-testid={`sf-record-zero-${row.device_unit_id}`}
+                            type="button"
+                            disabled={recordSubmitting}
+                            onClick={() => onAmountChange("0")}
+                            className="ucom-secondary px-3 text-xs"
+                          >
+                            ฿0 (ไม่มีค่าคอม)
+                          </button>
                           <button
                             data-testid={`sf-record-submit-${row.device_unit_id}`}
                             type="submit"

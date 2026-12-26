@@ -7,28 +7,33 @@ import { PageFrame } from "@/app/_components/PageFrame";
 import { EmptyState } from "@/app/_components/EmptyState";
 import { ErrorPanel } from "@/app/_components/ErrorPanel";
 import { SkeletonRows } from "@/app/_components/Skeleton";
-import { toThaiError } from "@/lib/errors";
+import { toSafeUserError } from "@/lib/errors";
 import { PaginationControls } from "@/app/_components/PaginationControls";
 import { orIlike, pageRange } from "@/lib/supabase/pagination";
 import { IntakeForm, type RepairIntakeSave } from "./IntakeForm";
 import { RepairTable, RepairTableHead } from "./RepairTable";
 import type { CloseJobPayload } from "./CloseJobDialog";
 import type { PartPaidFrom, RepairRow } from "./types";
-import { cashWrite, withReceivingIntake } from "@/lib/cash/client";
+import { cashWrite, withReceivingMeta } from "@/lib/cash/client";
+import { useCashMeta } from "@/lib/cash/useCashStatus";
 import { prepareReceipt, sendRepairReceipt } from "@/lib/cash/receipt";
 import { parseMoney } from "@/lib/cash/money";
 
-type StatusFilter = "open" | "collected" | "abandoned" | "all";
+type StatusFilter = "open" | "ready" | "collected" | "abandoned" | "all";
 
 const STATUS_FILTERS: [StatusFilter, string][] = [
   ["open", "เปิดอยู่"],
+  ["ready", "รอรับเครื่อง"],
   ["collected", "รับแล้ว"],
   ["abandoned", "ลูกค้าทิ้ง"],
   ["all", "ทั้งหมด"],
 ];
 
+const VALID_STATUS_FILTERS = new Set<string>(STATUS_FILTERS.map(([value]) => value));
+
 export default function RepairsPage() {
   const supabase = createClient();
+  const cash = useCashMeta();
 
   const [rows, setRows] = useState<RepairRow[]>([]);
   const [search, setSearch] = useState("");
@@ -42,6 +47,16 @@ export default function RepairsPage() {
   const [isIntakeOpen, setIsIntakeOpen] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const requestRef = useRef(0);
+
+  useEffect(() => {
+    const param = new URLSearchParams(window.location.search).get("status");
+    if (param && VALID_STATUS_FILTERS.has(param)) {
+      Promise.resolve().then(() => {
+        setStatusFilter(param as StatusFilter);
+        setPage(1);
+      });
+    }
+  }, []);
 
   async function loadRepairs() {
     const requestId = ++requestRef.current;
@@ -75,7 +90,7 @@ export default function RepairsPage() {
       if (requestId !== requestRef.current) return;
       setRows([]);
       setTotal(0);
-      setError(toThaiError(loadError));
+      setError(toSafeUserError(loadError));
     } finally {
       if (requestId === requestRef.current) setIsLoading(false);
     }
@@ -88,9 +103,9 @@ export default function RepairsPage() {
 
   // Runs one mutation RPC: toasts a Thai message on failure, reloads the list on success.
   async function run(call: PromiseLike<{ error: unknown }>, successMessage?: string) {
-    const { error } = await call;
-    if (error) {
-      toast.error(toThaiError(error), { duration: Infinity });
+    const { error: rpcError } = await call;
+    if (rpcError) {
+      toast.error(toSafeUserError(rpcError), { duration: Infinity });
       return false;
     }
     if (successMessage) toast.success(successMessage);
@@ -106,18 +121,30 @@ export default function RepairsPage() {
   };
 
   const setPartCost = async (id: string, cost: string, paidFrom: PartPaidFrom) => {
-    try { return await run(cashWrite(`part:${id}`, "part", { id, amount: parseMoney(cost), fund: paidFrom === "cash" ? "drawer" : paidFrom }, () => supabase.rpc("rpc_set_part_cost", { p_job_id: id, p_cost: Number(cost), p_paid_from: paidFrom === "transfer" ? "transfer" : "cash" })), "บันทึกต้นทุนอะไหล่แล้ว"); }
-    catch { toast.error("กรอกจำนวนเงินให้ถูกต้อง ทศนิยมไม่เกิน 2 ตำแหน่ง"); return false; }
+    try {
+      return await run(
+        cashWrite(
+          `part:${id}`,
+          "part",
+          { id, amount: parseMoney(cost), fund: paidFrom === "cash" ? "drawer" : paidFrom },
+          () => supabase.rpc("rpc_set_part_cost", { p_job_id: id, p_cost: Number(cost), p_paid_from: paidFrom === "transfer" ? "transfer" : "cash" }),
+        ),
+        "บันทึกต้นทุนอะไหล่แล้ว",
+      );
+    } catch (err) {
+      toast.error(toSafeUserError(err, "กรอกจำนวนเงินให้ถูกต้อง ทศนิยมไม่เกิน 2 ตำแหน่ง"));
+      return false;
+    }
   };
 
   const closeJob = async (id: string, draft: CloseJobPayload) => {
     try {
-      return await withReceivingIntake(async status => {
-        const payload = prepareReceipt(draft, status);
-        return run(sendRepairReceipt(id, payload), "ออกบิลและปิดงานแล้ว");
+      return await withReceivingMeta(async (meta) => {
+        const payload = prepareReceipt(draft, meta);
+        return run(sendRepairReceipt(id, payload, meta), "ออกบิลและปิดงานแล้ว");
       });
     } catch (failure) {
-      toast.error(failure instanceof Error ? failure.message : "ตรวจสถานะเงินสดไม่สำเร็จ");
+      toast.error(toSafeUserError(failure, "ตรวจสถานะเงินสดไม่สำเร็จ"));
       return false;
     }
   };
@@ -174,7 +201,15 @@ export default function RepairsPage() {
       {isLoading && rows.length === 0 ? (
         <SkeletonRows cols={7} head={<RepairTableHead />} />
       ) : rows.length > 0 ? (
-        <RepairTable rows={rows} onSetStatus={setStatus} onSetPartCost={setPartCost} onCloseJob={closeJob} />
+        <RepairTable
+          rows={rows}
+          cashActive={cash.isActive}
+          cashReady={cash.isReady}
+          onSetStatus={setStatus}
+          onSetPartCost={setPartCost}
+          onCloseJob={closeJob}
+          onReload={() => setReloadKey((value) => value + 1)}
+        />
       ) : !error && (
         statusFilter === "open" && !search
           ? <EmptyState title="ยังไม่มีงานซ่อมที่เปิดอยู่" hint="กด “รับงานซ่อมใหม่” เพื่อเริ่มรับงาน" />

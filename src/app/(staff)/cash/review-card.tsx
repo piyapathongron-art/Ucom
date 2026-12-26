@@ -35,10 +35,11 @@ export default function ReviewCard({ item, status }: { item: CashHandover; statu
   const [decision, setDecision] = useState<"approve" | "dispute" | null>(null);
   const isWaitingStaff = item.state === "disputed";
   const close = () => setDecision(null);
+  const custodianLabel = item.custodianName || item.custodian;
   return <article className={`${CARD} space-y-3 ${isWaitingStaff ? "" : "ring-2 ring-primary/30"}`}>
     <div className="flex items-start justify-between gap-3">
       <div className="min-w-0">
-        <h3 className="text-lg font-bold tabular-nums">{item.custodian} · ฿{formatMoney(item.amount)}</h3>
+        <h3 className="text-lg font-bold tabular-nums">{custodianLabel} · ฿{formatMoney(item.amount)}</h3>
         <p className="text-sm text-muted-foreground tabular-nums">{new Date(item.createdAt).toLocaleString("th-TH", { timeZone: "Asia/Bangkok" })}</p>
       </div>
       <span className={chip(HANDOVER_CHIP[item.state])}>{isWaitingStaff ? "รอพนักงานส่งหลักฐานใหม่" : "แจ้งฝากแล้ว รอตรวจ"}</span>
@@ -53,7 +54,7 @@ export default function ReviewCard({ item, status }: { item: CashHandover; statu
     </div>}
     {decision && <Modal open onClose={close} title={decision === "approve" ? "ยืนยันว่าสลิปถูกต้อง" : "ขอให้แก้หลักฐาน"}
       footer={<button type="button" className="ucom-secondary h-12 px-6" onClick={close}>ยกเลิก</button>}>
-      <p className="font-semibold tabular-nums">{item.custodian} · ฝาก ฿{formatMoney(item.bank ?? item.amount)}</p>
+      <p className="font-semibold tabular-nums">{custodianLabel} · ฝาก ฿{formatMoney(item.bank ?? item.amount)}</p>
       <CashForm action="review" epoch={status.epoch}
         fields={decision === "approve" ? { handoverId: item.id, confirmed: true, reason: "ตรวจแล้วถูกต้อง" } : { handoverId: item.id, confirmed: false }}
         label={decision === "approve" ? "ยืนยันว่าถูกต้อง" : "ส่งกลับให้แก้"}>

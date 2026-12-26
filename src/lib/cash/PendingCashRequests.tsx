@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { CASH_REQUEST_KEY, cashExecute, isDefiniteCashError } from "./client";
 import { CASH_RECEIPT_KEY, CASH_RECEIPT_ROUTE_KEY, sendReceipt, sendRepairReceipt } from "./receipt";
 import type { Json } from "@/lib/types/database";
-import { toThaiError } from "@/lib/errors";
+import { toSafeUserError } from "@/lib/errors";
 import CashRecovery from "@/app/(staff)/cash/cash-recovery";
 import { CASH_OPERATION_EVENT, withCashOperationLock } from "./operations";
 
@@ -33,7 +33,12 @@ function readPending(queuedIds: string[]): Pending[] {
   return result;
 }
 
-export function PendingCashRequests({ queuedIds, onResolved, onBusyChange }: { queuedIds: string[]; onResolved: (action: string, id: string) => void; onBusyChange: (isBusy: boolean) => void }) {
+export function PendingCashRequests({ queuedIds, onResolved, onBusyChange, hideRecovery = false }: {
+  queuedIds: string[];
+  onResolved: (action: string, id: string) => void;
+  onBusyChange: (isBusy: boolean) => void;
+  hideRecovery?: boolean;
+}) {
   const [requests, setRequests] = useState<Pending[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -56,14 +61,14 @@ export function PendingCashRequests({ queuedIds, onResolved, onBusyChange }: { q
           : await sendReceipt(payload)
         : await withCashOperationLock(request.id, () => cashExecute(request.id, request.epoch, request.action, payload));
       if (!request.isReceipt && (!result.error || isDefiniteCashError(result.error))) localStorage.removeItem(request.key);
-      if (result.error) setError(toThaiError(result.error));
+      if (result.error) setError(toSafeUserError(result.error));
       else onResolved(request.action, request.id);
       setRequests(readPending(queuedIds));
     } finally { setBusyId(null); onBusyChange(false); }
   }
 
-  return <><CashRecovery />{requests.length > 0 && <section className="border-b border-border bg-warning-bg px-5 py-3 text-sm" data-testid="cash-pending-requests">
-    <p className="font-semibold">มีรายการเดิมที่ยังไม่ยืนยันผล เครื่อง POS จะยืนยันคิวหลังตรวจสอบครบ</p>
+  return <>{!hideRecovery && <CashRecovery />}{requests.length > 0 && <section className="rounded-xl border border-border bg-warning-bg px-5 py-3 text-sm shadow-card" data-testid="cash-pending-requests">
+    <p className="font-semibold text-warning">มีรายการเดิมที่ยังไม่ยืนยันผล เครื่อง POS จะยืนยันคิวหลังตรวจสอบครบ</p>
     <ul className="mt-2 space-y-2">{requests.map(request => <li key={request.key} className="flex flex-wrap items-center gap-3">
       <span>{labels[request.action] ?? "รายการเงินสด"} · {request.id}</span>
       <button type="button" disabled={Boolean(busyId)} onClick={() => void retry(request)} className="ucom-secondary px-3 py-1 disabled:opacity-50">{busyId === request.id ? "กำลังยืนยัน..." : "ลองยืนยันข้อมูลเดิม"}</button>

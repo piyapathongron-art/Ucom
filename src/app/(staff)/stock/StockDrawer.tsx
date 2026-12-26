@@ -30,12 +30,12 @@ type DrawerProps = {
 // One right drawer for add + edit. Mounted per open (parent keys it) so form state always starts fresh.
 export function StockDrawer(props: DrawerProps) {
   const { kind, row, categories, carriers, canEditCarrier, canEditCost, onClose } = props;
-  const f = useStockRowEdit(props);
   const isProduct = kind === "product";
   const isConsignedIn = row?.acquisition === "consigned_in";
   // An SF device still in stock is unpaid to SF: its cost is set only by the cash sale (ADR 0017).
   const isUnpaidSf = row?.acquisition === "sf_credit" && row.status === "in_stock";
   const showCost = canEditCost && !isConsignedIn && !isUnpaidSf;
+  const f = useStockRowEdit({ ...props, costEditable: showCost });
   const statusLocked = !isProduct && (isConsignedIn || (row != null && !DEVICE_STATUSES.includes(row.status ?? "")));
   const statusOptions = isProduct ? ["active", "inactive"] : DEVICE_STATUSES.includes(f.status) ? DEVICE_STATUSES : [f.status, ...DEVICE_STATUSES];
 

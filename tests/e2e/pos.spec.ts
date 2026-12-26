@@ -1,11 +1,13 @@
 import { test, expect } from '@playwright/test';
+import { SKIP_MONEY_WRITES } from './repairs-helpers';
+import { e2ePassword } from './env';
 
 test.use({ baseURL: 'http://localhost:3002' });
 
 async function loginStaff(page: import('@playwright/test').Page) {
   await page.goto('/login');
   await page.locator('#username').fill('staff');
-  await page.locator('#password').fill('123456');
+  await page.locator('#password').fill(e2ePassword('staff'));
   await page.locator('button[type="submit"]').click();
   await page.waitForURL(url => !url.pathname.includes('/login'));
 }
@@ -62,6 +64,7 @@ test.describe('POS — staff', () => {
   });
 
   test('checkout with cash', async ({ page }) => {
+    test.skip(...SKIP_MONEY_WRITES);
     const productName = await createTestProduct(page);
     await page.goto('/pos');
     await page.locator('[data-testid="catalog-search"]').fill(productName);
@@ -80,6 +83,7 @@ test.describe('POS — staff', () => {
   });
 
   test('checkout with transfer shows the account field', async ({ page }) => {
+    test.skip(...SKIP_MONEY_WRITES);
     const productName = await createTestProduct(page);
     await page.goto('/pos');
     await page.locator('[data-testid="catalog-search"]').fill(productName);

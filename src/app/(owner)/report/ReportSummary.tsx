@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useEffect, useState, type ReactNode } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { fetchAllPages } from "@/lib/supabase/pagination";
-import { salesByChannel, topProducts, type Channel } from "./summary";
+import { THAI_AID_ACCOUNT, salesByChannel, topProducts, type Channel } from "./summary";
 import { bangkokBounds } from "./types";
 
 type SfRow = { ref_id: string | null; detail: string | null; sf_commission: number | null; day: string | null };
@@ -25,7 +26,34 @@ const shortDate = (day: string | null) =>
   day ? new Intl.DateTimeFormat("th-TH", { day: "numeric", month: "short" }).format(new Date(`${day}T00:00:00`)) : "";
 const LIST_LIMIT = 6;
 
-export function Panel({ title, aside, children, grow = false, testId }: { title: string; aside?: string; children: React.ReactNode; grow?: boolean; testId?: string }) {
+type RpcSummaryPayload = {
+  channels?: {
+    cash?: number | string | null;
+    transfer?: number | string | null;
+    thai_choy_thai?: number | string | null;
+  } | null;
+  topItems?: { name?: string | null; qty?: number | string | null }[] | null;
+};
+
+function parseRpcSummary(raw: unknown): Pick<Summary, "channels" | "top"> | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const payload = raw as RpcSummaryPayload;
+  if (!payload.channels || typeof payload.channels !== "object") return null;
+  const channels: { channel: Channel; amount: number }[] = [
+    { channel: "เงินสด", amount: Number(payload.channels.cash ?? 0) || 0 },
+    { channel: "โอนเงิน", amount: Number(payload.channels.transfer ?? 0) || 0 },
+    { channel: THAI_AID_ACCOUNT, amount: Number(payload.channels.thai_choy_thai ?? 0) || 0 },
+  ];
+  const top = Array.isArray(payload.topItems)
+    ? payload.topItems.map((item) => ({
+        name: String(item?.name ?? "-"),
+        qty: Number(item?.qty ?? 0) || 0,
+      }))
+    : [];
+  return { channels, top };
+}
+
+export function Panel({ title, aside, children, grow = false, testId }: { title: string; aside?: ReactNode; children: ReactNode; grow?: boolean; testId?: string }) {
   return (
     <section data-testid={testId} className={`flex flex-col gap-4 rounded-xl bg-card p-5 shadow-card ${grow ? "flex-1" : ""}`}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -56,25 +84,39 @@ export function ReportSummary({ from, to }: { from: string; to: string }) {
     let isStale = false;
     const { start, end } = bangkokBounds(from, to);
     const entries = () => supabase.from("v_report_entries").select("*").gte("day", from).lte("day", to);
-    // ponytail: the channel split and best sellers are summed in the browser from every row in
-    // range — fine for one shop's year; move into a view if a range ever runs to tens of thousands of bills.
+
+    const loadAggregates = async (): Promise<Pick<Summary, "channels" | "top">> => {
+      const rpcRes = await supabase.rpc("rpc_report_summary", { p_from: from, p_to: to });
+      if (!rpcRes.error) {
+        const parsed = parseRpcSummary(rpcRes.data);
+        if (parsed) return parsed;
+      } else if (rpcRes.error.code !== "PGRST202") {
+        throw rpcRes.error;
+      }
+      // Graceful fallback when rpc_report_summary is not yet applied (PGRST202).
+      const [sales, headers, items] = await Promise.all([
+        fetchAllPages((a, b) => entries().eq("kind", "sale").order("occurred_at").order("ref_id").range(a, b)),
+        fetchAllPages((a, b) => supabase.from("sales").select("id, receiving_account").not("receiving_account", "is", null)
+          .gte("sold_at", start).lte("sold_at", end).order("id").range(a, b)),
+        fetchAllPages((a, b) => supabase.from("sale_items").select("product_id, name_snapshot, qty, sales!inner(sold_at)")
+          .eq("kind", "product").gte("sales.sold_at", start).lte("sales.sold_at", end).order("id").range(a, b)),
+      ]);
+      return { channels: salesByChannel(sales, headers), top: topProducts(items) };
+    };
+
     Promise.all([
-      fetchAllPages((a, b) => entries().eq("kind", "sale").order("occurred_at").order("ref_id").range(a, b)),
-      fetchAllPages((a, b) => supabase.from("sales").select("id, receiving_account").not("receiving_account", "is", null)
-        .gte("sold_at", start).lte("sold_at", end).order("id").range(a, b)),
-      fetchAllPages((a, b) => supabase.from("sale_items").select("product_id, name_snapshot, qty, sales!inner(sold_at)")
-        .eq("kind", "product").gte("sales.sold_at", start).lte("sales.sold_at", end).order("id").range(a, b)),
+      loadAggregates(),
       entries().eq("kind", "sf").order("occurred_at", { ascending: false }).limit(LIST_LIMIT),
       supabase.from("v_sf_pending").select("device_unit_id, model_name, imei", { count: "exact" }).order("financed_at", { ascending: false }).limit(3),
       supabase.from("v_report_entries").select("ref_id, label, detail, repair_revenue, repair_profit", { count: "exact" })
         .gte("day", from).lte("day", to).eq("kind", "repair").order("occurred_at", { ascending: false }).limit(LIST_LIMIT),
     ]).then(
-      ([sales, headers, items, sf, pending, repairs]) => {
+      ([aggregates, sf, pending, repairs]) => {
         if (isStale) return;
         if (sf.error || pending.error || repairs.error) throw new Error("summary lists failed");
         setSummary({
-          channels: salesByChannel(sales, headers),
-          top: topProducts(items),
+          channels: aggregates.channels,
+          top: aggregates.top,
           sf: sf.data ?? [],
           pending: pending.data ?? [],
           pendingCount: pending.count ?? 0,
@@ -148,7 +190,14 @@ export function ReportSummary({ from, to }: { from: string; to: string }) {
       </div>
 
       <div className="flex min-w-0 flex-col gap-4">
-        <Panel title="ค่าคอม SF+" aside={summary.pendingCount > 0 ? `${summary.pendingCount} เครื่องรอค่าคอม` : undefined}>
+        <Panel
+          title="ค่าคอม SF+"
+          aside={summary.pendingCount > 0 ? (
+            <Link href="/consignments?tab=sf" className="text-sm font-semibold text-primary underline-offset-4 hover:underline">
+              {summary.pendingCount} เครื่องรอค่าคอม →
+            </Link>
+          ) : undefined}
+        >
           <ul className="flex flex-col divide-y divide-border">
             {summary.sf.map((r) => (
               <li key={`${r.ref_id}-${r.day}`} className="flex items-center justify-between gap-3 py-2.5 first:pt-0">
@@ -160,12 +209,17 @@ export function ReportSummary({ from, to }: { from: string; to: string }) {
               </li>
             ))}
             {summary.pending.map((p) => (
-              <li key={p.device_unit_id} className="flex items-center justify-between gap-3 py-2.5 first:pt-0">
-                <div className="flex flex-col">
-                  <span className="text-sm font-semibold text-foreground">{p.model_name} · {(p.imei ?? "").slice(-4)}</span>
-                  <span className="text-xs text-muted-foreground">ยังไม่ได้รับ</span>
-                </div>
-                <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-muted-foreground">รอทราบ</span>
+              <li key={p.device_unit_id} className="py-1 first:pt-0">
+                <Link
+                  href="/consignments?tab=sf"
+                  className="-mx-2 flex items-center justify-between gap-3 rounded-lg px-2 py-1.5 transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary"
+                >
+                  <div className="flex flex-col">
+                    <span className="text-sm font-semibold text-foreground">{p.model_name} · {(p.imei ?? "").slice(-4)}</span>
+                    <span className="text-xs text-muted-foreground">ยังไม่ได้รับ · กดเพื่อลงค่าคอม</span>
+                  </div>
+                  <span className="rounded-full bg-warning-bg px-2.5 py-0.5 text-xs font-semibold text-warning">รอทราบ</span>
+                </Link>
               </li>
             ))}
             {summary.sf.length === 0 && summary.pending.length === 0 && <li className="text-sm text-muted-foreground">ไม่มีค่าคอมในช่วงนี้</li>}

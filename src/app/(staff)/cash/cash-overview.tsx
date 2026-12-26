@@ -13,7 +13,9 @@ import { PageFrame } from "@/app/_components/PageFrame";
 import { ALERT, CARD, SUMMARY } from "./cash-styles";
 
 // Owner page, in the order the owner works: review slips → balances → money out → new deposit → history → tools.
-export default function CashOverview({ status, userName, focusedHandover, focusError }: { status: CashStatus; userName?: string; focusedHandover?: CashHandover | null; focusError?: string }) {
+export default function CashOverview({ status, userName, focusedHandover, focusError, initialCorrectSource }: {
+  status: CashStatus; userName?: string; focusedHandover?: CashHandover | null; focusError?: string; initialCorrectSource?: string;
+}) {
   const isReviewable = (item: CashHandover) => item.state === "reported" || item.state === "disputed";
   const toReview = status.handovers.filter(isReviewable);
   // A LINE link can point at a handover older than the recent list the status carries.
@@ -44,6 +46,6 @@ export default function CashOverview({ status, userName, focusedHandover, focusE
       </details>}
       <CashHistory movements={status.movements} handovers={status.handovers} />
     </> : <p className={CARD}>ยังไม่เปิดระบบสองกองเงิน เจ้าของต้องตรวจคิวและนับยอดตั้งต้นก่อน</p>}
-    <OwnerControls status={status} />
+    <OwnerControls status={status} initialCorrectSource={initialCorrectSource} />
   </PageFrame>;
 }

@@ -1,10 +1,10 @@
 import { test, expect, type Page } from "@playwright/test";
-import { loginAs, uniqueCustomer, uniqueDevice, findJobIdByCustomer } from "./repairs-helpers";
+import { loginAs, uniqueCustomer, uniqueDevice, findJobIdByCustomer, SKIP_MONEY_WRITES } from "./repairs-helpers";
 
 // Layer 2 of docs/pos/plan-redesign-e2e.md — WRITES to the shared production project.
 // Do not run without the approved preflight snapshot; afterwards run
 //   node scripts/e2e-zztest.mts cleanup --snapshot <file>   (dry run first, then --apply)
-// Every row carries a ZZTEST-/TEST-SF- marker so that cleanup can find exactly what this run made.
+// Every row carries a ZZTEST- marker so that cleanup can find exactly what this run made.
 test.use({ baseURL: "http://localhost:3002" });
 
 const stamp = () => `${Date.now()}-${Math.floor(Math.random() * 1000)}`;
@@ -50,6 +50,7 @@ test("W3 stock drawer: a failed save keeps the draft, then create + edit persist
 });
 
 test("W1 repairs: a failed close keeps the dialog and the retry reuses the same client_uuid", async ({ page }) => {
+  test.skip(...SKIP_MONEY_WRITES);
   await loginAs(page, "staff");
   await page.goto("/repairs");
   const customer = uniqueCustomer();
@@ -87,7 +88,7 @@ test("W4 SF+: intake dialog → highlighted in บิลค้าง → duplica
   await loginAs(page, "staff");
   await page.goto("/consignments?tab=sf");
   const s = stamp();
-  const orderNo = `TEST-SF-${s}`;
+  const orderNo = `ZZTEST-SF-${s}`;
   const model = `ZZTEST-SFDLG-${s}`;
   const imei = String(Date.now()).padEnd(15, "7").slice(0, 15);
   const fill = async (order: string, code: string) => {
@@ -131,7 +132,7 @@ test("W4b SF+: edit removes an existing device row; the order keeps the rest; la
   await loginAs(page, "staff");
   await page.goto("/consignments?tab=sf");
   const s = stamp();
-  const orderNo = `TEST-SF-${s}`;
+  const orderNo = `ZZTEST-SF-${s}`;
   const model = `ZZTEST-SFRM-${s}`;
   const base = String(Date.now()).padEnd(15, "3").slice(0, 14);
   const imeis = [`${base}1`, `${base}2`];
@@ -167,6 +168,7 @@ test("W4b SF+: edit removes an existing device row; the order keeps the rest; la
 });
 
 test("W7 ledger: expense (dated) + off-bill income move totals and net exactly; deletes restore them", async ({ page }) => {
+  test.skip(...SKIP_MONEY_WRITES);
   await loginAs(page, "admin");
   await page.goto("/expenses");
   const total = () => page.getByTestId("expense-total");
