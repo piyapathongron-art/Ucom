@@ -3,6 +3,7 @@ export type NavLink = { href: string; label: string; icon: string };
 const mainLinks: NavLink[] = [
   { href: "/pos", label: "ขายสินค้า", icon: "pos" },
   { href: "/stock", label: "สต็อก/เครื่อง", icon: "stock" },
+  { href: "/purchases", label: "บิลซื้อเข้า", icon: "purchase" },
   { href: "/repairs", label: "งานซ่อม", icon: "repair" },
   { href: "/consignments", label: "ฝากขาย & SF+", icon: "consignment" },
   { href: "/topup", label: "เติมเงิน", icon: "topup" },

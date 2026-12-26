@@ -1,5 +1,7 @@
 -- Migration 20261125150000_sf_dealer_account (ADR 0034).
 begin;
+-- The views count days in Thai time; without this, current_date is a day behind from 00:00 to 07:00 in Bangkok.
+set local timezone = 'Asia/Bangkok';
 create extension if not exists pgtap with schema extensions;
 select plan(17);
 
