@@ -55,19 +55,20 @@ export function SfIntakeDialog({ mode, onClose, onCreate, onEdit }: {
   function removeRow(row: Row) {
     if (row.id) setRemovedIds((prev) => [...prev, row.id]);
     setRows((prev) => prev.filter((x) => x.key !== row.key));
+    setMessages({});
   }
 
   const patch = (key: number, change: Partial<Row>) => {
     setRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...change } : r)));
-    // A submit-time IMEI message is about the old value; drop it once the IMEI is edited.
-    if (change.imei !== undefined) setMessages((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => Number(k) !== key)));
+    // Submit-time messages compare rows with each other, so any IMEI change (or removed row) outdates them all; submit checks again.
+    if (change.imei !== undefined) setMessages({});
   };
 
-  // A scan fills a still-empty last row, otherwise appends one that copies model + list price from the row above.
+  // A scan fills a still-empty last row, otherwise appends one that copies model + both prices from the row above.
   useBarcodeScanner((code) => setRows((prev) => {
     const last = prev[prev.length - 1];
     if (last && !last.locked && !last.imei.trim()) return prev.map((r) => (r.key === last.key ? { ...r, imei: code } : r));
-    return [...prev, blank({ imei: code, model: last?.model ?? "", list: last?.list ?? "" })];
+    return [...prev, blank({ imei: code, model: last?.model ?? "", list: last?.list ?? "", sale: last?.sale ?? "" })];
   }));
 
   // Rows are checked as typed so a bad SF tag price never silently becomes 0 (the SQL refuses it too).
@@ -120,8 +121,8 @@ export function SfIntakeDialog({ mode, onClose, onCreate, onEdit }: {
       onClose={onClose}
       title={isEdit ? "แก้ไขบิล SF" : "รับเครื่องเข้าจากบิล SF"}
       size="lg"
-      footer={<>
-        <p data-testid="sf-intake-summary" className="mr-auto flex flex-col text-sm tabular-nums">
+      footer={<div className="flex w-full flex-wrap items-center justify-end gap-3">
+        <p data-testid="sf-intake-summary" className="mr-auto flex w-full flex-col text-sm tabular-nums sm:w-auto">
           <span className="text-muted-foreground">
             {usable.length} เครื่อง{models && ` · ${models}`}
             {removedIds.length > 0 && <span data-testid="sf-removed-summary" className="text-danger"> · จะลบ {removedIds.length} เครื่องเมื่อบันทึก</span>}
@@ -132,7 +133,7 @@ export function SfIntakeDialog({ mode, onClose, onCreate, onEdit }: {
         <button type="button" onClick={() => void submit()} disabled={!canSubmit} data-testid={isEdit ? "sf-due-edit-submit" : "sf-intake-submit"} className="ucom-primary min-h-12 px-6 disabled:opacity-40">
           {saving ? "กำลังบันทึก…" : isEdit ? "บันทึกการแก้ไข" : "บันทึกการรับเครื่อง"}
         </button>
-      </>}
+      </div>}
     >
       <div className="grid gap-3 sm:grid-cols-3">
         <label className="block">
@@ -173,8 +174,8 @@ export function SfIntakeDialog({ mode, onClose, onCreate, onEdit }: {
                   ) : (
                     <>
                       <button type="button" onClick={() => removeRow(r)} disabled={rows.length === 1} aria-label={`ลบแถว ${i + 1}`} data-testid={`sf-device-remove-${i}`} className={`ucom-secondary size-11 justify-self-end text-lg disabled:opacity-30 md:order-last ${message ? "bg-danger-bg text-danger" : ""}`}>×</button>
-                      <input value={r.imei} onChange={(e) => patch(r.key, { imei: e.target.value })} placeholder="IMEI" aria-label="IMEI" aria-invalid={repeatOf !== undefined || undefined} data-testid={`sf-device-imei-${i}`} className={`${cell} tabular-nums ${repeatOf !== undefined ? "border-2 border-danger" : ""}`} />
-                      <input value={r.model} onChange={(e) => patch(r.key, { model: e.target.value })} placeholder="รุ่นเครื่อง" aria-label="รุ่นเครื่อง" data-testid={`sf-device-model-${i}`} className={cell} />
+                      <input value={r.imei} onChange={(e) => patch(r.key, { imei: e.target.value })} placeholder="IMEI" aria-label="IMEI" aria-invalid={repeatOf !== undefined || undefined} data-testid={`sf-device-imei-${i}`} className={`${cell} col-span-2 tabular-nums md:col-span-1 ${repeatOf !== undefined ? "border-2 border-danger" : ""}`} />
+                      <input value={r.model} onChange={(e) => patch(r.key, { model: e.target.value })} placeholder="รุ่นเครื่อง" aria-label="รุ่นเครื่อง" data-testid={`sf-device-model-${i}`} className={`${cell} col-span-2 md:col-span-1`} />
                       <input type="number" value={r.list} onChange={(e) => patch(r.key, { list: e.target.value })} placeholder="ราคาป้าย SF" aria-label="ราคาป้าย SF" data-testid={`sf-device-price-${i}`} className={`${cell} text-right tabular-nums`} />
                       <input type="number" value={r.sale} onChange={(e) => patch(r.key, { sale: e.target.value })} placeholder="ราคาขาย (เท่าป้าย)" aria-label="ราคาขาย" data-testid={`sf-device-sale-price-${i}`} className={`${cell} text-right tabular-nums`} />
                     </>
@@ -185,7 +186,7 @@ export function SfIntakeDialog({ mode, onClose, onCreate, onEdit }: {
             );
           })}
         </div>
-        <button type="button" onClick={() => setRows((prev) => [...prev, blank({ model: prev[prev.length - 1]?.model ?? "", list: prev[prev.length - 1]?.list ?? "" })])} className="ucom-secondary min-h-11 self-start border-dashed px-5 text-sm text-primary">+ เพิ่มแถวเครื่อง</button>
+        <button type="button" onClick={() => setRows((prev) => [...prev, blank({ model: prev[prev.length - 1]?.model ?? "", list: prev[prev.length - 1]?.list ?? "", sale: prev[prev.length - 1]?.sale ?? "" })])} className="ucom-secondary min-h-11 self-start border-dashed px-5 text-sm text-primary">+ เพิ่มแถวเครื่อง</button>
       </div>
     </Modal>
   );

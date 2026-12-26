@@ -10,7 +10,7 @@ Nothing is pushed.
 
 ## Decided
 
-- [ADR 0035](../docs/adr/0035-repair-intake-returning-customer-and-symptom-chips.md) records the owner's answers to the grilling round. All of them followed the recommendations:
+- [ADR 0036](../docs/adr/0036-repair-intake-returning-customer-and-symptom-chips.md) records the owner's answers to the grilling round. All of them followed the recommendations:
   - the returning-customer lookup reads `v_pos_repairs` from the client, with no RPC;
   - a fixed list of five symptom chips writes into the free-text `symptom`;
   - there is no "save and add another" on repair intake.

@@ -39,7 +39,7 @@ export function IntakeForm({ open, onClose, onSave }: { open: boolean; onClose: 
   const set = (key: keyof typeof EMPTY) => (value: string) => setDraft((d) => ({ ...d, [key]: value }));
   const canSubmit = draft.customerName.trim() !== "" && draft.deviceDesc.trim() !== "" && !saving;
 
-  // Returning customer (ADR 0035): earlier jobs with this phone; fills the name only while it is empty.
+  // Returning customer (ADR 0036): earlier jobs with this phone; fills the name only while it is empty.
   const variants = phoneVariants(draft.customerPhone);
   const lookupKey = variants.join("|");
   useEffect(() => {

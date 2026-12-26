@@ -1,4 +1,4 @@
-// Pure helpers for the repair intake form (ADR 0035).
+// Pure helpers for the repair intake form (ADR 0036).
 
 export const SYMPTOM_CHIPS = ["แบตเสื่อม", "จอแตก", "ชาร์จไม่เข้า", "ตกน้ำ", "ลำโพง/ไมค์"] as const;
 

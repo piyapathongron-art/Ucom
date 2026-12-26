@@ -1,4 +1,4 @@
-# ADR 0035: Repair intake finds returning customers by phone from v_pos_repairs, and symptom chips write into the free-text symptom
+# ADR 0036: Repair intake finds returning customers by phone from v_pos_repairs, and symptom chips write into the free-text symptom
 
 Status: Accepted 2026-12-01 (owner answers below). UI only, no migration.
 
