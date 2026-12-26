@@ -10,7 +10,7 @@ import { createClient } from "@/lib/supabase/client";
 import { ConsignActionDialog, ConsignOpenDialog } from "./ConsignDialogs";
 import { fmt, statusLabel, type Action, type ActionValues, type CaseRow, type Direction, type OpenValues } from "./consignTypes";
 import { cashStatus, cashWrite, getReceivingDevice, getReceivingDeviceToken, receiptDevice } from "@/lib/cash/client";
-import { toSafeUserError } from "@/lib/errors";
+import { toSafeUserError, UserFacingError } from "@/lib/errors";
 
 const PAGE_SIZE = 25;
 
@@ -99,13 +99,16 @@ export function ConsignmentsTab({ direction, isOpenDialog, onOpenDialogClose }: 
   }, [direction, page, reloadKey]);
 
   const refresh = () => { setIsLoading(true); setReloadKey((value) => value + 1); };
+  // shortcut: recent shops come from the loaded page (newest first), not a separate query — fine while one page covers the usual partners.
+  const recentShops = [...new Set(rows.map((row) => row.counterparty_name?.trim()).filter((name): name is string => !!name))].slice(0, 4);
 
   async function openCase(values: OpenValues) {
     try {
       if (direction === "out") {
         const stock = await supabase.from("v_pos_stock").select("id, acquisition, cost")
-          .eq("kind", "device").eq("code", values.imei).eq("status", "in_stock").single();
-        if (stock.error || !stock.data?.id || stock.data.acquisition !== "purchased" || stock.data.cost === null) throw new Error("device not eligible");
+          .eq("kind", "device").eq("code", values.imei).eq("status", "in_stock").maybeSingle();
+        if (stock.error) throw stock.error;
+        if (!stock.data?.id || stock.data.acquisition !== "purchased" || stock.data.cost === null) throw new UserFacingError("ยังไม่ได้บันทึก: ฝากออกได้เฉพาะเครื่องซื้อขาดที่อยู่ในคลังและมีต้นทุน");
         const result = await supabase.rpc("rpc_consignment_open_out", { p_device_id: stock.data.id, p_counterparty: values.counterparty, p_listed_price: values.listedPrice });
         if (result.error) throw result.error;
       } else {
@@ -211,7 +214,7 @@ export function ConsignmentsTab({ direction, isOpenDialog, onOpenDialogClose }: 
         </div>
       </div>}
       <p className="rounded-xl border border-dashed border-border-strong bg-card px-4 py-3 text-sm text-muted-foreground">{FLOW[direction]}</p>
-      {isOpenDialog && <ConsignOpenDialog direction={direction} onClose={onOpenDialogClose} onSubmit={openCase} />}
+      {isOpenDialog && <ConsignOpenDialog direction={direction} recentShops={recentShops} onClose={onOpenDialogClose} onSubmit={openCase} />}
       {selected && <ConsignActionDialog key={selected.row.id + selected.action} row={selected.row} action={selected.action} onClose={() => setSelected(null)} onSubmit={completeAction} />}
     </>
   );

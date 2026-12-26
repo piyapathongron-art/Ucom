@@ -12,6 +12,27 @@ export function findDuplicateRows(imeis: string[]): Set<number> {
   return new Set([...seen.values()].filter((rows) => rows.length > 1).flat());
 }
 
+/** Live hint while typing: a row whose IMEI already appeared above it, mapped to that earlier row's index. */
+export function earlierDuplicates(imeis: string[]): Record<number, number> {
+  const firstAt = new Map<string, number>();
+  const out: Record<number, number> = {};
+  imeis.forEach((raw, index) => {
+    const imei = clean(raw);
+    if (!imei) return;
+    const first = firstAt.get(imei);
+    if (first === undefined) firstAt.set(imei, index);
+    else out[index] = first;
+  });
+  return out;
+}
+
+/** "Samsung A35 5G × 3 · OPPO A79" — model counts in first-seen order, for the intake footer. */
+export function modelSummary(models: string[]): string {
+  const counts = new Map<string, number>();
+  models.map(clean).filter(Boolean).forEach((model) => counts.set(model, (counts.get(model) ?? 0) + 1));
+  return [...counts].map(([model, n]) => (n > 1 ? `${model} × ${n}` : model)).join(" · ");
+}
+
 /** Thai per-row messages keyed by row index. `existing` holds IMEIs already in the shop. */
 export function rowMessages(imeis: string[], existing: ReadonlySet<string>): Record<number, string> {
   const repeated = findDuplicateRows(imeis);

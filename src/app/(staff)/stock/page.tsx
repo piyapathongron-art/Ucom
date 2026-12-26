@@ -159,10 +159,10 @@ export default function StockPage() {
   });
 
   // Runs one write RPC: Thai toast on failure, reload + optional success toast otherwise.
-  async function run(call: PromiseLike<{ error: unknown }>, successMessage?: string) {
+  async function run(call: PromiseLike<{ error: { code: string } | null }>, successMessage?: string, duplicateMessage?: string) {
     const { error } = await call;
     if (error) {
-      toast.error(toSafeUserError(error), { duration: Infinity });
+      toast.error(toSafeUserError(error, error.code === "23505" ? duplicateMessage : undefined), { duration: Infinity });
       return false;
     }
     if (successMessage) toast.success(successMessage);
@@ -184,7 +184,7 @@ export default function StockPage() {
         cost: input.cost ?? null,
         ...(input.carrier_id !== undefined ? { carrier_id: input.carrier_id } : {}),
       },
-    }), input.id ? "บันทึกสินค้าแล้ว" : "เพิ่มสินค้าแล้ว");
+    }), input.id ? "บันทึกสินค้าแล้ว" : "เพิ่มสินค้าแล้ว", "รหัส/บาร์โค้ดนี้มีในระบบแล้ว");
     if (ok) void loadStock();
     return ok;
   }
@@ -200,7 +200,7 @@ export default function StockPage() {
         status: input.status,
         cost: input.cost ?? null,
       },
-    }), input.id ? "บันทึกเครื่องแล้ว" : "เพิ่มเครื่องแล้ว");
+    }), input.id ? "บันทึกเครื่องแล้ว" : "เพิ่มเครื่องแล้ว", "IMEI นี้มีในระบบแล้ว");
     if (ok) void loadStock();
     return ok;
   }

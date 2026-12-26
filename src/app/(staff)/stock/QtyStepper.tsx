@@ -3,10 +3,12 @@ export function QtyStepper({
   value,
   onChange,
   testId,
+  label = "จำนวนคงเหลือ",
 }: {
   value: string;
   onChange: (next: string) => void;
   testId?: string;
+  label?: string;
 }) {
   const n = Number(value) || 0;
   const step = "grid size-10 shrink-0 place-items-center rounded-full bg-muted text-lg text-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-40";
@@ -18,7 +20,7 @@ export function QtyStepper({
       <input
         type="number"
         inputMode="numeric"
-        aria-label="จำนวนคงเหลือ"
+        aria-label={label}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         data-testid={testId}

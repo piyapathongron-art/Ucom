@@ -23,3 +23,10 @@ assert.equal(sfRowProblem(row({ list: "13,990" })), "ราคาป้าย SF
 assert.equal(sfRowProblem(row({ sale: "0" })), "ราคาขายต้องเป็นตัวเลขมากกว่า 0 หรือเว้นว่าง");
 assert.equal(sfRowProblem(row({ list: "0", locked: true })), null);
 console.log("sfRowProblem.check ok");
+
+const { earlierDuplicates, modelSummary } = await import("./sfDuplicates.ts");
+assert.deepEqual(earlierDuplicates(["111", "222", " 111 ", "", "", "222", "111"]), { 2: 0, 5: 1, 6: 0 });
+assert.deepEqual(earlierDuplicates(["", ""]), {});
+assert.equal(modelSummary(["A35", " A35", "", "A79", "A35"]), "A35 × 3 · A79");
+assert.equal(modelSummary([]), "");
+console.log("sfIntakeLive.check ok");
