@@ -7,6 +7,7 @@ assert.equal(cashToSend({
   cashExpenses: 300,
   cashConsignmentPayouts: 0,
   cashParts: 1130,
+  cashSupplierPayments: 0,
 }), 3750);
 assert.equal(cashToSend({
   cashBills: 0,
@@ -14,5 +15,6 @@ assert.equal(cashToSend({
   cashExpenses: 0,
   cashConsignmentPayouts: 100,
   cashParts: 0,
-}), 300);
+  cashSupplierPayments: 250,
+}), 50);
 console.log("cashToSend.check ok");

@@ -9,7 +9,7 @@ import CashRecovery from "@/app/(staff)/cash/cash-recovery";
 import { CASH_OPERATION_EVENT, withCashOperationLock } from "./operations";
 
 type Pending = { key: string; id: string; epoch: string | null; action: string; payload: Json; jobId?: string; isReceipt: boolean };
-const labels: Record<string, string> = { sale: "บิลขาย", repair_close: "บิลค่าซ่อม", part: "จ่ายอะไหล่", expense: "รายจ่าย", income: "รายรับนอกบิล", consign_sell: "ขายเครื่องฝากเข้า", consign_settle: "รับเงินฝากออก", consign_pay: "จ่ายเจ้าของเครื่อง" };
+const labels: Record<string, string> = { sale: "บิลขาย", repair_close: "บิลค่าซ่อม", part: "จ่ายอะไหล่", expense: "รายจ่าย", income: "รายรับนอกบิล", consign_sell: "ขายเครื่องฝากเข้า", consign_settle: "รับเงินฝากออก", consign_pay: "จ่ายเจ้าของเครื่อง", supplier_pay: "จ่ายเงินร้านที่ซื้อของ", supplier_buy: "รับซื้อเครื่องจากบุคคล", supplier_void: "ยกเลิกการจ่ายร้าน", supplier_cancel: "ยกเลิกบิลซื้อเข้า" };
 
 function readPending(queuedIds: string[]): Pending[] {
   const result: Pending[] = [];

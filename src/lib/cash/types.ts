@@ -47,7 +47,7 @@ export type CashMovement = {
   sourceOperationId?: string | null;
   kind: string; reason: string | null; createdAt: string;
 };
-export type CashSource = { id: string; table: "sales" | "expenses" | "shop_income" | "repair_jobs" | "consignments"; operationId: string; label: string; amount: string; fund: CashPaymentFund; movedAt: string };
+export type CashSource = { id: string; table: "sales" | "expenses" | "shop_income" | "repair_jobs" | "consignments" | "supplier_entries"; operationId: string; label: string; amount: string; fund: CashPaymentFund; movedAt: string };
 export type CashStatus = {
   epoch: string | null; version: number; drawer: string; pending: string;
   reserved: string; available: string; asOf: string; isOwner: boolean;

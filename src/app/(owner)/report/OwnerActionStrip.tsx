@@ -13,6 +13,8 @@ type OwnerAttention = {
   repairsReadyCount: number;
   lowStockCount: number;
   consignmentsPendingCount: number;
+  supplierDueCount: number;
+  supplierOverdueCount: number;
   isClosedToday: boolean;
 };
 
@@ -42,6 +44,8 @@ function parseAttention(raw: unknown): OwnerAttention | null {
     repairsReadyCount: Number(r.repairsReadyCount ?? 0) || 0,
     lowStockCount: Number(r.lowStockCount ?? 0) || 0,
     consignmentsPendingCount: Number(r.consignmentsPendingCount ?? 0) || 0,
+    supplierDueCount: Number(r.supplierDueCount ?? 0) || 0,
+    supplierOverdueCount: Number(r.supplierOverdueCount ?? 0) || 0,
     isClosedToday: Boolean(r.isClosedToday),
   };
 }
@@ -74,6 +78,12 @@ export function OwnerActionStrip() {
   }
   if (attention.pendingHandoverReviews > 0) {
     chips.push({ key: "slips", label: "สลิปรอตรวจ", count: attention.pendingHandoverReviews, href: "/cash", tone: "warning" });
+  }
+  if (attention.supplierOverdueCount > 0) {
+    chips.push({ key: "supplier-overdue", label: "บิลร้านเกินกำหนดจ่าย", count: attention.supplierOverdueCount, href: "/purchases?tab=accounts", tone: "danger" });
+  }
+  if (attention.supplierDueCount > 0) {
+    chips.push({ key: "supplier-due", label: "บิลร้านครบกำหนดใน 3 วัน", count: attention.supplierDueCount, href: "/purchases?tab=accounts", tone: "warning" });
   }
   if (attention.sfPendingCount > 0) {
     chips.push({ key: "sf", label: "รอลงค่าคอม SF+", count: attention.sfPendingCount, href: "/consignments?tab=sf", tone: "info" });

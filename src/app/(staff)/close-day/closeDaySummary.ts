@@ -9,6 +9,7 @@ export type CloseDaySummaryTotals = {
   cashIncomeTotal: number;
   cashConsignmentPayoutTotal: number;
   cashPartTotal: number;
+  cashSupplierTotal: number;
   sfCount: number;
 };
 
@@ -19,6 +20,7 @@ export const EMPTY_SUMMARY: CloseDaySummaryTotals = {
   cashIncomeTotal: 0,
   cashConsignmentPayoutTotal: 0,
   cashPartTotal: 0,
+  cashSupplierTotal: 0,
   sfCount: 0,
 };
 
@@ -29,6 +31,7 @@ type RpcCloseDaySummary = {
   cashIncome?: number | string | null;
   cashConsignmentPayouts?: number | string | null;
   cashParts?: number | string | null;
+  cashSupplierPayments?: number | string | null;
   sfCount?: number | string | null;
 };
 
@@ -46,6 +49,7 @@ export async function fetchCloseDaySummary(
       cashIncomeTotal: Number(raw.cashIncome ?? 0) || 0,
       cashConsignmentPayoutTotal: Number(raw.cashConsignmentPayouts ?? 0) || 0,
       cashPartTotal: Number(raw.cashParts ?? 0) || 0,
+      cashSupplierTotal: Number(raw.cashSupplierPayments ?? 0) || 0,
       sfCount: Number(raw.sfCount ?? 0) || 0,
     };
   }
@@ -81,6 +85,7 @@ export async function fetchCloseDaySummary(
     cashIncomeTotal: income.filter((i) => i.received_to === "cash").reduce((s, i) => s + Number(i.amount ?? 0), 0),
     cashConsignmentPayoutTotal: payouts.filter((p) => p.paid_from === "cash").reduce((s, p) => s + Number(p.amount ?? 0), 0),
     cashPartTotal: parts.reduce((s, p) => s + Number(p.amount ?? 0), 0),
+    cashSupplierTotal: 0,
     sfCount: sf.count ?? 0,
   };
 }

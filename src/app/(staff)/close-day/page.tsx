@@ -71,6 +71,7 @@ export default function CloseDayPage() {
               cashExpenseTotal={d.cashExpenseTotal}
               cashConsignmentPayoutTotal={d.cashConsignmentPayoutTotal}
               cashPartTotal={d.cashPartTotal}
+              cashSupplierTotal={d.cashSupplierTotal}
               parts={d.parts}
               toSend={d.toSend}
               sfCount={d.sfCount}
