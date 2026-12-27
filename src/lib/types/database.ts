@@ -1018,24 +1018,204 @@ export type Database = {
           }
         ]
       }
+      supplier_entries: {
+        Row: {
+          amount: number
+          bill_id: string | null
+          bill_line_id: string | null
+          client_id: string
+          created_at: string
+          created_by: string | null
+          entry_date: string
+          id: string
+          item: string | null
+          kind: string
+          method: string | null
+          note: string | null
+          qty: number | null
+          reference: string | null
+          supplier_id: string
+          void_reason: string | null
+          voided_at: string | null
+          voided_by: string | null
+        }
+        Insert: {
+          amount: number
+          bill_id?: string | null
+          bill_line_id?: string | null
+          client_id: string
+          created_at?: string
+          created_by?: string | null
+          entry_date: string
+          id?: string
+          item?: string | null
+          kind: string
+          method?: string | null
+          note?: string | null
+          qty?: number | null
+          reference?: string | null
+          supplier_id: string
+          void_reason?: string | null
+          voided_at?: string | null
+          voided_by?: string | null
+        }
+        Update: {
+          amount?: number
+          bill_id?: string | null
+          bill_line_id?: string | null
+          client_id?: string
+          created_at?: string
+          created_by?: string | null
+          entry_date?: string
+          id?: string
+          item?: string | null
+          kind?: string
+          method?: string | null
+          note?: string | null
+          qty?: number | null
+          reference?: string | null
+          supplier_id?: string
+          void_reason?: string | null
+          voided_at?: string | null
+          voided_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "supplier_entries_bill_id_fkey"
+            columns: [
+              "bill_id"
+            ]
+            isOneToOne: false
+            referencedRelation: "purchase_bills"
+            referencedColumns: [
+              "id"
+            ]
+          },
+          {
+            foreignKeyName: "supplier_entries_bill_id_fkey"
+            columns: [
+              "bill_id"
+            ]
+            isOneToOne: false
+            referencedRelation: "v_purchase_bills"
+            referencedColumns: [
+              "id"
+            ]
+          },
+          {
+            foreignKeyName: "supplier_entries_bill_line_id_fkey"
+            columns: [
+              "bill_line_id"
+            ]
+            isOneToOne: false
+            referencedRelation: "purchase_bill_lines"
+            referencedColumns: [
+              "id"
+            ]
+          },
+          {
+            foreignKeyName: "supplier_entries_bill_line_id_fkey"
+            columns: [
+              "bill_line_id"
+            ]
+            isOneToOne: false
+            referencedRelation: "v_purchase_bill_lines"
+            referencedColumns: [
+              "id"
+            ]
+          },
+          {
+            foreignKeyName: "supplier_entries_bill_line_id_fkey"
+            columns: [
+              "bill_line_id"
+            ]
+            isOneToOne: false
+            referencedRelation: "v_supplier_returnable"
+            referencedColumns: [
+              "id"
+            ]
+          },
+          {
+            foreignKeyName: "supplier_entries_created_by_fkey"
+            columns: [
+              "created_by"
+            ]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: [
+              "id"
+            ]
+          },
+          {
+            foreignKeyName: "supplier_entries_supplier_id_fkey"
+            columns: [
+              "supplier_id"
+            ]
+            isOneToOne: false
+            referencedRelation: "suppliers"
+            referencedColumns: [
+              "id"
+            ]
+          },
+          {
+            foreignKeyName: "supplier_entries_supplier_id_fkey"
+            columns: [
+              "supplier_id"
+            ]
+            isOneToOne: false
+            referencedRelation: "v_supplier_summary"
+            referencedColumns: [
+              "id"
+            ]
+          },
+          {
+            foreignKeyName: "supplier_entries_supplier_id_fkey"
+            columns: [
+              "supplier_id"
+            ]
+            isOneToOne: false
+            referencedRelation: "v_suppliers"
+            referencedColumns: [
+              "id"
+            ]
+          },
+          {
+            foreignKeyName: "supplier_entries_voided_by_fkey"
+            columns: [
+              "voided_by"
+            ]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: [
+              "id"
+            ]
+          }
+        ]
+      }
       suppliers: {
         Row: {
           created_at: string
           created_by: string | null
           id: string
           name: string
+          phone: string | null
+          type: string
         }
         Insert: {
           created_at?: string
           created_by?: string | null
           id?: string
           name: string
+          phone?: string | null
+          type?: string
         }
         Update: {
           created_at?: string
           created_by?: string | null
           id?: string
           name?: string
+          phone?: string | null
+          type?: string
         }
         Relationships: [
           {
@@ -1773,18 +1953,148 @@ export type Database = {
           },
         ]
       }
+      v_supplier_debts: {
+        Row: {
+          bill_id: string | null
+          bill_no: string | null
+          days_overdue: number | null
+          debt_date: string | null
+          due_date: string | null
+          id: string | null
+          kind: string | null
+          open_amount: number | null
+          settled_amount: number | null
+          supplier_id: string | null
+          total: number | null
+        }
+        Relationships: [
+        ]
+      }
+      v_supplier_ledger: {
+        Row: {
+          balance: number | null
+          bill_no: string | null
+          created_at: string | null
+          debt_change: number | null
+          entry_date: string | null
+          id: string | null
+          item: string | null
+          kind: string | null
+          method: string | null
+          note: string | null
+          qty: number | null
+          reference: string | null
+          supplier_id: string | null
+          void_reason: string | null
+          voided_at: string | null
+        }
+        Relationships: [
+        ]
+      }
+      v_supplier_returnable: {
+        Row: {
+          bill_date: string
+          bill_id: string
+          bill_no: string | null
+          id: string
+          imei: string | null
+          kind: string
+          name: string
+          position: number
+          qty_left: number | null
+          supplier_id: string
+          unit_cost: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "purchase_bill_lines_bill_id_fkey"
+            columns: [
+              "bill_id"
+            ]
+            isOneToOne: false
+            referencedRelation: "purchase_bills"
+            referencedColumns: [
+              "id"
+            ]
+          },
+          {
+            foreignKeyName: "purchase_bill_lines_bill_id_fkey"
+            columns: [
+              "bill_id"
+            ]
+            isOneToOne: false
+            referencedRelation: "v_purchase_bills"
+            referencedColumns: [
+              "id"
+            ]
+          },
+          {
+            foreignKeyName: "purchase_bills_supplier_id_fkey"
+            columns: [
+              "supplier_id"
+            ]
+            isOneToOne: false
+            referencedRelation: "suppliers"
+            referencedColumns: [
+              "id"
+            ]
+          },
+          {
+            foreignKeyName: "purchase_bills_supplier_id_fkey"
+            columns: [
+              "supplier_id"
+            ]
+            isOneToOne: false
+            referencedRelation: "v_supplier_summary"
+            referencedColumns: [
+              "id"
+            ]
+          },
+          {
+            foreignKeyName: "purchase_bills_supplier_id_fkey"
+            columns: [
+              "supplier_id"
+            ]
+            isOneToOne: false
+            referencedRelation: "v_suppliers"
+            referencedColumns: [
+              "id"
+            ]
+          }
+        ]
+      }
+      v_supplier_summary: {
+        Row: {
+          balance: number
+          has_opening: boolean
+          id: string
+          name: string
+          next_due_date: string | null
+          overdue_amount: number
+          phone: string | null
+          type: string
+        }
+        Relationships: [
+        ]
+      }
       v_suppliers: {
         Row: {
           id: string
           name: string
+          phone: string | null
+          type: string
         }
         Insert: {
           id?: string | null
           name?: string | null
+          phone?: never
+          type?: string | null
         }
         Update: {
           id?: string | null
           name?: string | null
+          phone?: never
+          type?: string | null
         }
         Relationships: [
         ]
@@ -1903,6 +2213,25 @@ export type Database = {
         }
         Returns: string
       }
+      rpc_supplier_record: {
+        Args: {
+          payload: Json
+        }
+        Returns: string
+      }
+      rpc_supplier_return: {
+        Args: {
+          payload: Json
+        }
+        Returns: string
+      }
+      rpc_supplier_void: {
+        Args: {
+          p_id: string
+          p_reason: string
+        }
+        Returns: undefined
+      }
       rpc_update_purchase_bill: {
         Args: {
           payload: Json
@@ -1947,6 +2276,14 @@ export type Database = {
       }
       rpc_set_repair_status: {
         Args: { p_job_id: string; p_status: string }
+        Returns: undefined
+      }
+      rpc_update_supplier: {
+        Args: {
+          p_id: string
+          p_name: string
+          p_phone: string
+        }
         Returns: undefined
       }
       rpc_update_sf_order: { Args: { payload: Json }; Returns: undefined }

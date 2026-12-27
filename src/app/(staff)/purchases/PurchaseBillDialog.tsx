@@ -3,6 +3,7 @@
 import { useDeferredValue, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Modal } from "@/app/_components/Modal";
+import { cashWrite } from "@/lib/cash/client";
 import { toSafeUserError } from "@/lib/errors";
 import { createClient } from "@/lib/supabase/client";
 import { orIlike } from "@/lib/supabase/pagination";
@@ -10,6 +11,8 @@ import type { Tables } from "@/lib/types/database";
 import { useBarcodeScanner } from "../pos/useBarcodeScanner";
 import { fmtMoney, todayInBangkok } from "../sf-commissions/utils";
 import { billTotal, isBlank, linePayload, looksLikeImei, money, rowProblems, type PurchaseRow } from "./purchaseRows";
+import { PaySourceSelect } from "./SupplierDialogs";
+import { isCash, payMethod, type PaySource } from "./supplierAccount";
 
 export type PurchaseBill = Tables<"v_purchase_bills">;
 export type PurchaseLine = Tables<"v_purchase_bill_lines">;
@@ -33,9 +36,10 @@ const cell = "ucom-field h-11 w-full px-3 text-sm disabled:opacity-60";
 const cellLabel = "mb-1 block text-xs font-semibold text-muted-foreground";
 
 // Receive, view and edit share one form. Mounted only while open, so the scanner listens only then.
-export function PurchaseBillDialog({ bill, lines, canEdit, onClose, onSaved }: {
+export function PurchaseBillDialog({ bill, lines, isOwner, canEdit, onClose, onSaved }: {
   bill: PurchaseBill | null;
   lines: PurchaseLine[];
+  isOwner: boolean;
   canEdit: boolean;
   onClose: () => void;
   onSaved: () => void;
@@ -45,6 +49,9 @@ export function PurchaseBillDialog({ bill, lines, canEdit, onClose, onSaved }: {
   const [clientId] = useState(() => crypto.randomUUID());
   const [suppliers, setSuppliers] = useState<string[]>([]);
   const [supplier, setSupplier] = useState(bill?.supplier_name ?? "");
+  const [isPerson, setIsPerson] = useState(false);
+  const [phone, setPhone] = useState("");
+  const [source, setSource] = useState<PaySource>("transfer");
   const [billNo, setBillNo] = useState(bill?.bill_no ?? "");
   const [billDate, setBillDate] = useState(bill?.bill_date ?? todayInBangkok());
   const [dueDate, setDueDate] = useState(bill?.due_date ?? "");
@@ -65,7 +72,7 @@ export function PurchaseBillDialog({ bill, lines, canEdit, onClose, onSaved }: {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    void supabase.from("v_suppliers").select("name").order("name").then(({ data }) => setSuppliers((data ?? []).map((s) => s.name ?? "")));
+    void supabase.from("v_suppliers").select("name").eq("type", "shop").order("name").then(({ data }) => setSuppliers((data ?? []).map((s) => s.name ?? "")));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -116,22 +123,28 @@ export function PurchaseBillDialog({ bill, lines, canEdit, onClose, onSaved }: {
   const total = billTotal(used, discount, shipping);
   const hasLocked = rows.some((r) => r.isLocked);
   const isAmountOk = [discount, shipping].every((v) => v.trim() === "" || money(v) !== null) && total >= 0;
-  const canSubmit = canEdit && !isSaving && supplier.trim() !== "" && billDate !== "" && used.length > 0 && Object.keys(problems).length === 0 && isAmountOk;
+  const canSubmit = canEdit && !isSaving && supplier.trim() !== "" && billDate !== "" && used.length > 0 && Object.keys(problems).length === 0 && isAmountOk && (!isPerson || (phone.trim() !== "" && total > 0));
 
   async function submit() {
     if (!canSubmit) return;
     setIsSaving(true);
     setError(null);
     const payload = {
-      supplier_name: supplier.trim(), bill_no: billNo, bill_date: billDate, due_date: dueDate, note,
+      ...(bill && supplier.trim() === bill.supplier_name ? { supplier_id: bill.supplier_id! } : { supplier_name: supplier.trim() }),
+      bill_no: billNo, bill_date: billDate, due_date: isPerson ? "" : dueDate, note,
       discount: discount.trim(), shipping: shipping.trim(), lines: used.map(linePayload),
     };
-    const { error: saveError } = bill
-      ? await supabase.rpc("rpc_update_purchase_bill", { payload: { ...payload, id: bill.id } })
-      : await supabase.rpc("rpc_receive_purchase_bill", { payload: { ...payload, client_id: clientId } });
+    const received = {
+      ...payload, client_id: clientId,
+      ...(isPerson ? { supplier_type: "person", supplier_phone: phone.trim(), payment: { method: payMethod(source), amount: total.toFixed(2) } } : {}),
+    };
+    const receive = () => supabase.rpc("rpc_receive_purchase_bill", { payload: received });
+    const { error: saveError } = bill ? await supabase.rpc("rpc_update_purchase_bill", { payload: { ...payload, id: bill.id } })
+      : isPerson && isCash(source) ? await cashWrite("supplier_buy", "supplier_buy", { fund: source, bill: received }, receive)
+      : await receive();
     setIsSaving(false);
     if (saveError) {
-      const fallback = saveError.code === "23505" ? "IMEI หรือรหัสสินค้าในบิลมีอยู่ในระบบแล้ว ยังไม่ได้บันทึก"
+      const fallback = (saveError as { code?: string }).code === "23505" ? "IMEI หรือรหัสสินค้าในบิลมีอยู่ในระบบแล้ว ยังไม่ได้บันทึก"
         : bill ? "บันทึกไม่สำเร็จ กรุณาปิดแล้วเปิดบิลใหม่เพื่อตรวจ" : "ยังไม่แน่ใจว่าบันทึกสำเร็จ กดบันทึกอีกครั้งได้ ของจะไม่เข้าซ้ำ";
       return setError(toSafeUserError(saveError, fallback));
     }
@@ -152,19 +165,29 @@ export function PurchaseBillDialog({ bill, lines, canEdit, onClose, onSaved }: {
           <span>ยอดบิล <b className={`text-xl font-bold ${isAmountOk ? "text-primary" : "text-danger"}`}>฿{fmtMoney(total)}</b></span>
         </p>
         <button type="button" onClick={onClose} className="ucom-secondary min-h-12 px-5">{canEdit ? "ยกเลิก" : "ปิด"}</button>
-        {canEdit && <button type="button" onClick={() => void submit()} disabled={!canSubmit} data-testid="purchase-submit" className="ucom-primary min-h-12 px-6 disabled:opacity-40">{isSaving ? "กำลังบันทึก…" : bill ? "บันทึกการแก้ไข" : "รับเข้าสต็อก"}</button>}
+        {canEdit && <button type="button" onClick={() => void submit()} disabled={!canSubmit} data-testid="purchase-submit" className="ucom-primary min-h-12 px-6 disabled:opacity-40">{isSaving ? "กำลังบันทึก…" : bill ? "บันทึกการแก้ไข" : isPerson ? "จ่ายเงินและรับเข้าสต็อก" : "รับเข้าสต็อก"}</button>}
       </div>}
     >
       <fieldset disabled={!canEdit} className="min-w-0 space-y-4">
         {bill?.cancelled_at && <p className="rounded-2xl bg-danger-bg px-4 py-3 text-sm font-semibold text-danger">บิลนี้ถูกยกเลิก: {bill.cancel_reason}</p>}
+        {isOwner && !bill && <div role="group" aria-label="ซื้อจาก" className="flex w-fit gap-1 rounded-full bg-muted p-1">
+          {[{ value: false, text: "ซื้อจากร้าน" }, { value: true, text: "ซื้อจากบุคคลทั่วไป" }].map((o) => (
+            <button key={o.text} type="button" aria-pressed={isPerson === o.value} onClick={() => setIsPerson(o.value)} data-testid={`purchase-from-${o.value ? "person" : "shop"}`}
+              className={`h-11 rounded-full px-4 text-sm font-semibold ${isPerson === o.value ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}>{o.text}</button>
+          ))}
+        </div>}
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="block"><span className={label}>ร้านที่ซื้อ <span className="text-danger" aria-hidden="true">*</span></span>
-            <input value={supplier} onChange={(e) => setSupplier(e.target.value)} list="purchase-suppliers" maxLength={200} placeholder="เลือกหรือพิมพ์ชื่อร้านใหม่" data-testid="purchase-supplier" className={input} />
+          <label className="block"><span className={label}>{isPerson ? "ชื่อผู้ขาย" : "ร้านที่ซื้อ"} <span className="text-danger" aria-hidden="true">*</span></span>
+            <input value={supplier} onChange={(e) => setSupplier(e.target.value)} list={isPerson ? undefined : "purchase-suppliers"} maxLength={200} placeholder={isPerson ? "ชื่อ-นามสกุล" : "เลือกหรือพิมพ์ชื่อร้านใหม่"} data-testid="purchase-supplier" className={input} />
             <datalist id="purchase-suppliers">{suppliers.map((name) => <option key={name} value={name} />)}</datalist>
           </label>
+          {isPerson && <>
+            <label className="block"><span className={label}>เบอร์โทรผู้ขาย <span className="text-danger" aria-hidden="true">*</span></span><input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={40} data-testid="purchase-phone" className={input} /></label>
+            <label className="block"><span className={label}>จ่ายเต็มจำนวนจาก</span><PaySourceSelect value={source} onChange={setSource} testId="purchase-pay-source" /></label>
+          </>}
           <label className="block"><span className={label}>เลขที่บิล</span><input value={billNo} onChange={(e) => setBillNo(e.target.value)} placeholder="ถ้ามี" data-testid="purchase-bill-no" className={input} /></label>
           <label className="block"><span className={label}>วันที่ในบิล</span><input type="date" value={billDate} max={todayInBangkok()} onChange={(e) => setBillDate(e.target.value)} data-testid="purchase-bill-date" className={input} /></label>
-          <label className="block"><span className={label}>วันครบกำหนดจ่าย</span><input type="date" value={dueDate} min={billDate} onChange={(e) => setDueDate(e.target.value)} data-testid="purchase-due-date" className={input} /></label>
+          {!isPerson && <label className="block"><span className={label}>วันครบกำหนดจ่าย</span><input type="date" value={dueDate} min={billDate} onChange={(e) => setDueDate(e.target.value)} data-testid="purchase-due-date" className={input} /></label>}
         </div>
 
         {canEdit && <p className="rounded-2xl border-2 border-dashed border-primary/40 bg-accent px-4 py-3 text-sm font-semibold text-primary">ยิง IMEI หรือบาร์โค้ดได้เลย · เครื่องถัดไปใช้รุ่นและราคาเดิมให้ · ยิงอุปกรณ์ซ้ำจะเพิ่มจำนวน</p>}

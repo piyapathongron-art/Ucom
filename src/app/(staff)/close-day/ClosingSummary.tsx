@@ -7,6 +7,7 @@ interface Props {
   cashExpenseTotal: number;
   cashConsignmentPayoutTotal: number;
   cashPartTotal: number;
+  cashSupplierTotal: number;
   parts: PartLine[];
   toSend: number;
   sfCount: number;
@@ -21,6 +22,7 @@ export default function ClosingSummary({
   cashExpenseTotal,
   cashConsignmentPayoutTotal,
   cashPartTotal,
+  cashSupplierTotal,
   parts,
   toSend,
   sfCount,
@@ -33,6 +35,7 @@ export default function ClosingSummary({
     ["รายจ่าย (เงินสด)", cashExpenseTotal, "close-day-expense-total"],
     ["จ่ายเจ้าของเครื่องฝากเข้า (เงินสด)", cashConsignmentPayoutTotal, "close-day-consignment-payout-total"],
     ["ค่าอะไหล่จากลิ้นชัก", cashPartTotal, "close-day-part-total"],
+    ["จ่ายค่าของที่ซื้อเข้า (เงินสด)", cashSupplierTotal, "close-day-supplier-total"],
   ] as const;
 
   return (

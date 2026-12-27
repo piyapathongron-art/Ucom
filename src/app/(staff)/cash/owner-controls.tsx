@@ -34,6 +34,8 @@ export default function OwnerControls({ status, initialCorrectSource }: { status
       <Check name="physicallyPaused" label="หยุดการรับ/จ่ายเงินและนับสองกองเรียบร้อย ไม่มีเงินอยู่ระหว่างนำฝาก" />
     </CashForm></section>;
 
+  // Supplier payments are voided from the supplier's account, never corrected here (ADR 0037).
+  const correctable = status.sources?.filter(item => item.table !== "supplier_entries") ?? [];
   const sales = status.sources?.filter(item => item.table === "sales" || item.table === "shop_income") ?? [];
   const matchedCorrectSource = initialCorrectSource && status.sources?.some(item => `${item.table}:${item.id}` === initialCorrectSource)
     ? initialCorrectSource
@@ -71,13 +73,13 @@ export default function OwnerControls({ status, initialCorrectSource }: { status
         <label className={FIELD_LABEL}>วัน<select name="weekday" defaultValue={status.reminder?.weekday ?? 5} className={SELECT}>{["อาทิตย์", "จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์"].map((day, i) => <option key={day} value={i}>{day}</option>)}</select></label>
         <Field name="time" type="time" label="เวลาไทย" value={status.reminder?.time ?? "10:00"} /><Field name="minimum" type="number" label="ยอดขั้นต่ำที่ให้เตือน (บาท)" value={status.reminder?.minimum ?? "0"} /><Field name="overdueHours" type="number" label="แจ้งเงินที่กำลังไปฝากเกิน (ชั่วโมง)" value={String(status.reminder?.overdueHours ?? 24)} />
       </CashForm>}
-      {tool === "correct" && <CashForm action="correct" epoch={status.epoch} sources={status.sources ?? []} isDisabled={!status.sources?.length} disabledReason="ยังไม่มีรายการหลังเปิดระบบให้แก้" label="ยืนยันการแก้ไข">
+      {tool === "correct" && <CashForm action="correct" epoch={status.epoch} sources={correctable} isDisabled={!correctable.length} disabledReason="ยังไม่มีรายการหลังเปิดระบบให้แก้" label="ยืนยันการแก้ไข">
         {initialCorrectSource && !matchedCorrectSource && (
           <p role="status" className="rounded-xl bg-warning-bg px-4 py-3 text-sm text-warning">
             ไม่พบรายการที่เลือกในรายการหลังเปิดระบบสองกองเงิน กรุณาเลือกรายการจากรายการด้านล่าง
           </p>
         )}
-        <SourceChoice status={status} defaultValue={matchedCorrectSource} /><Field name="amount" type="number" label="ยอดที่ถูกต้อง (บาท)" /><Fund /><Field name="reason" label="เหตุผลที่แก้" /><Check name="confirmedInput" label="ตรวจรายการต้นทางและยอดที่ถูกต้องแล้ว" />
+        <SourceChoice status={{ ...status, sources: correctable }} defaultValue={matchedCorrectSource} /><Field name="amount" type="number" label="ยอดที่ถูกต้อง (บาท)" /><Fund /><Field name="reason" label="เหตุผลที่แก้" /><Check name="confirmedInput" label="ตรวจรายการต้นทางและยอดที่ถูกต้องแล้ว" />
       </CashForm>}
       {tool === "adjust" && <CashForm action="adjust" epoch={status.epoch} fields={{ kind: "reconciliation" }} isDisabled={!status.movements.length} disabledReason="ยังไม่มีรายการเงินสดให้อ้างอิง" label="ยืนยันปรับยอดจากการนับ">
         <label className={FIELD_LABEL}>อ้างอิงรายการเงินสด<select name="sourceOperationId" required className={SELECT} defaultValue=""><option value="" disabled>เลือกรายการอ้างอิง</option>{[...new Map(status.movements.map(item => [item.operationId, item])).values()].map(item => <option key={item.operationId} value={item.operationId}>{new Date(item.createdAt).toLocaleString("th-TH", { timeZone: "Asia/Bangkok" })} · ยอดตั้งต้น/รายการเงินสด · {formatMoney(item.amount)} บาท</option>)}</select></label>

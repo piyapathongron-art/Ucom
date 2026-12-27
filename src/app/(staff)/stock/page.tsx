@@ -17,7 +17,7 @@ import { STATUS_LABEL, type Carrier, type Category, type DeviceSave, type Produc
 
 const STATUS_BY_KIND: Record<StockKind, string[]> = {
   product: ["active", "inactive"],
-  device: ["in_stock", "consigned_out", "written_off"],
+  device: ["in_stock", "consigned_out", "written_off", "returned"],
 };
 
 const LOW_STOCK_THRESHOLD = 3;

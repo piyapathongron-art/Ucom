@@ -12,6 +12,7 @@ export const STATUS_LABEL: Record<string, string> = {
   in_stock: "อยู่ในคลัง",
   consigned_out: "ฝากขายออกแล้ว",
   written_off: "ตัดจำหน่าย",
+  returned: "คืนร้านแล้ว",
 };
 
 export const ACQUISITION_LABEL: Record<string, string> = {

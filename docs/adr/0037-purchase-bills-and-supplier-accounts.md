@@ -1,6 +1,6 @@
 # ADR 0037: Stock is bought on purchase bills, and each supplier has its own account
 
-Status: Accepted 2026-12-26 by the owner. Not implemented yet; see [the plan](../pos/plan-purchasing-and-running-costs.md).
+Status: Accepted 2026-12-26 by the owner. Purchase bills and supplier accounts are built (phases 1 and 2); see [the plan](../pos/plan-purchasing-and-running-costs.md).
 
 Leaves [ADR 0034](0034-sf-dealer-account.md) (SF dealer account) unchanged.
 
@@ -20,6 +20,16 @@ The owner buys phones and accessories from several shops, bill by bill, sometime
 8. **Staff can receive a bill** and see its costs (ADR 0021). Only the owner sees balances and payments, records payments and returns, and edits or cancels bills.
 9. **A bill can be edited until its goods move.** A phone locks once it leaves stock. An accessory line locks once the quantity or cost of that product has changed in any way since the bill (sold, bought again, used in a repair, or corrected by hand).
 10. **Used phones from walk-in sellers** use the same bill with a seller of type "person" (name and phone number, no ID card image) and must be paid in full at once. Because of rule 8, only the owner can record these.
+
+## Details settled while building phase 2
+
+- Cash can come from the drawer or from the cash waiting to be deposited, because cash sales go to the second one. Both are in the cash book.
+- A payment tied to a bill settles that bill. Other money settles the debt due earliest among those open when it was recorded, and a settled bill stays settled when a new bill arrives. A payment cannot be larger than what is owed, and a refund cannot be larger than the credit.
+- Cancelling a shop's bill leaves money already paid as credit with that shop. Cancelling a bill from a person also voids its payment, because a person has no account.
+- A bill with a payment or a return cannot move to another supplier. A bill with a return cannot be cancelled until the return is voided.
+- Returning accessories takes them out at the cost of that bill line, so the average of what stays is right. The last goods returned from a bill take whatever is left of its total.
+- A supplier payment is voided in the supplier's account, not with the cash book's correction tool.
+- Buying back a phone the shop sold before (decided, not built yet): it comes in as a new device, and an IMEI must be unique only among phones still with the shop. Reusing the old device row was rejected, because it would overwrite the cost and status of the earlier sale.
 
 ## Options not chosen
 

@@ -191,6 +191,7 @@ export function useCloseDayData() {
     cashExpenses: summary.cashExpenseTotal,
     cashConsignmentPayouts: summary.cashConsignmentPayoutTotal,
     cashParts: summary.cashPartTotal,
+    cashSupplierPayments: summary.cashSupplierTotal,
   });
 
   const isToday = date === todayInBangkok();
@@ -210,6 +211,7 @@ export function useCloseDayData() {
     cashIncomeTotal: summary.cashIncomeTotal,
     cashConsignmentPayoutTotal: summary.cashConsignmentPayoutTotal,
     cashPartTotal: summary.cashPartTotal,
+    cashSupplierTotal: summary.cashSupplierTotal,
     toSend, isToday,
     refetch: refetchAll,
   };
